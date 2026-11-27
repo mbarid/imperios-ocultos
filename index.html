@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Impérios Ocultos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* cores do tema (trocadas pelo decor.js) */
+    --bg: #0d0b16; --panel: #221f33; --panel2: #2c2842; --panel3: #1a1729; --line: #0b0a12;
+    --wood: #6b4a2a; --wood-hi: #8a6238; --wood-lo: #4a3219; --gold: #f6c744; --gold-lo: #7a4a12;
+    --text: #f1ead6; --muted: #a59fb8; --btn: #3a3558; --btn-hi: #504a78; --btn-lo: #25213a;
+    /* cores fixas dos impérios */
+    --blue: #7fa6ff; --blue-main: #2f5fd0; --red: #f08a7e; --red-main: #c23b3b; --green: #49a55b;
+    --hud: clamp(250px, 22vw, 320px);
+    --topbar: 50px;
+  }
+  * { box-sizing: border-box; }
+  html { background-color: var(--bg); background-size: 64px 64px; image-rendering: pixelated; }
+  html, body { margin: 0; height: 100%; overflow: hidden; color: var(--text); }
+  body { font-family: 'Press Start 2P', ui-monospace, Menlo, monospace; font-size: 9px; line-height: 1.6; height: 100vh; height: 100dvh; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+
+  /* ---------- fundo: padrão + faíscas + vinheta ---------- */
+  #fx { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; z-index: -1; pointer-events: none; }
+  .vignette { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(0,0,0,.4) 100%); }
+
+  /* ---------- barra do topo (flutua sobre as colunas laterais) ---------- */
+  .top { position: fixed; top: 0; left: 0; right: 0; height: var(--topbar); z-index: 5; display: flex; align-items: center;
+         gap: 10px; padding: 0 16px; pointer-events: none; }
+  .top > * { pointer-events: auto; }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; background: none; border: 0; box-shadow: none; padding: 0; }
+  .brand:hover { background: none; }
+  .brand canvas { width: 24px; height: 24px; flex: none; filter: drop-shadow(2px 3px 0 rgba(0,0,0,.45)); }
+  h1 { margin: 0; font-size: clamp(10px, 1.2vw, 13px); color: var(--gold); white-space: nowrap; letter-spacing: 1px;
+       text-shadow: 2px 2px 0 var(--gold-lo), 4px 4px 0 rgba(0,0,0,.4); }
+  .tools { margin-left: auto; display: flex; gap: 8px; }
+
+  /* ---------- área principal: campo no meio ---------- */
+  main { height: 100%; display: grid; grid-template-columns: var(--hud) minmax(0, 1fr) var(--hud); gap: 22px; padding: 14px 18px; }
+  .side { min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: var(--topbar) 8px 10px 6px; }
+  .boardarea { container-type: size; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .boardwrap { position: relative; width: calc(min(100cqw, 100cqh) - 18px); aspect-ratio: 1; padding: 9px; background: var(--wood);
+    box-shadow: inset 0 0 0 3px var(--line), inset 3px 3px 0 6px var(--wood-hi), inset -3px -3px 0 6px var(--wood-lo),
+                0 0 0 4px var(--line), 8px 10px 0 rgba(0,0,0,.45); }
+  .boardwrap.thud { animation: thud .2s steps(4); }
+  .boardwrap.thud2 { animation: thud2 .28s steps(6); }
+  @keyframes thud { 0% { transform: translate(0, 3px); } 33% { transform: translate(-2px, -1px); } 66% { transform: translate(1px, 1px); } 100% { transform: none; } }
+  @keyframes thud2 { 0% { transform: translate(3px, 4px); } 20% { transform: translate(-4px, -2px); } 40% { transform: translate(3px, -1px); } 60% { transform: translate(-2px, 2px); } 80% { transform: translate(1px, 0); } 100% { transform: none; } }
+  .boardwrap .stud { position: absolute; width: 10px; height: 10px; background: var(--gold); box-shadow: inset -3px -3px 0 var(--gold-lo), 0 0 0 3px var(--line); }
+  .stud.tl { top: -2px; left: -2px; } .stud.tr { top: -2px; right: -2px; }
+  .stud.bl { bottom: -2px; left: -2px; } .stud.br { bottom: -2px; right: -2px; }
+  #board { width: 100%; height: 100%; cursor: pointer; border: 3px solid var(--line); touch-action: none; }
+
+  /* ---------- painéis ---------- */
+  .box { position: relative; background: var(--panel); border: 4px solid var(--line); padding: 10px; min-height: 0;
+         box-shadow: inset 0 3px 0 var(--panel2), inset 0 -3px 0 var(--panel3), 0 0 0 3px var(--wood), 0 0 0 6px var(--line), 6px 8px 0 rgba(0,0,0,.4); }
+  .box h2 { margin: 0 0 8px; font-size: 8px; color: var(--gold); display: flex; align-items: center; gap: 7px; text-shadow: 2px 2px 0 var(--gold-lo); }
+  .box h2::before { content: ''; width: 5px; height: 5px; background: var(--gold); transform: rotate(45deg); }
+  .box[hidden] { display: none; }
+
+  /* indicador de turno */
+  #status { font-size: 8px; line-height: 1.7; min-height: 72px; padding: 8px 10px 8px 14px; background: var(--panel3); border: 3px solid var(--line); position: relative; color: var(--muted); }
+  #status::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--muted); }
+  #status b { display: block; margin-bottom: 3px; font-weight: normal; font-size: 10px; color: var(--text); }
+  #status[data-side="setup"]::before, #status[data-side="over"]::before { background: var(--gold); }
+  #status[data-side="setup"] b, #status[data-side="over"] b { color: var(--gold); }
+  #status[data-side="you"]::before { background: var(--blue-main); } #status[data-side="you"] b { color: var(--blue); }
+  #status[data-side="foe"]::before { background: var(--red-main); animation: pulse 0.8s steps(2) infinite; } #status[data-side="foe"] b { color: var(--red); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .actions { display: flex; gap: 6px; margin-top: 8px; }
+  .actions button { flex: 1; padding-left: 4px; padding-right: 4px; }
+
+  /* exércitos: só números */
+  .army { display: grid; grid-template-columns: 12px repeat(12, minmax(0, 1fr)); gap: 5px 2px; align-items: center; text-align: center; }
+  .army .rk { height: 26px; display: flex; align-items: center; justify-content: center; background: var(--panel3);
+              border: 2px solid var(--line); color: var(--gold); font-size: 9px; letter-spacing: -1px; cursor: help; }
+  .army .rk canvas { width: 16px; height: 19px; }
+  .army .side-dot { width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--line); }
+  .army .s0 { background: var(--blue-main); } .army .s1 { background: var(--red-main); }
+  .army .ct { font-size: 11px; padding: 3px 0; cursor: help; }
+  .army .c0 { color: var(--blue); } .army .c1 { color: var(--red); }
+  .army .ct.zero { opacity: .3; }
+
+  /* bandeja da montagem */
+  .tray { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .tok { position: relative; padding: 0; background: var(--panel3); border: 2px solid var(--line); box-shadow: none; aspect-ratio: 1; touch-action: none; cursor: grab; }
+  .tok:hover { background: var(--panel2); }
+  .tok canvas { width: 100%; height: 100%; }
+  .tok b { position: absolute; right: -4px; bottom: -4px; min-width: 16px; padding: 2px 3px; font-size: 8px; font-weight: normal;
+           background: var(--gold); color: #1a1423; border: 2px solid var(--line); }
+  .tok[disabled] { opacity: .3; cursor: var(--cur), auto; }
+  .tok.pick { outline: 3px solid var(--gold); outline-offset: 1px; }
+  #ghost { position: fixed; z-index: 60; pointer-events: none; display: none; filter: drop-shadow(4px 6px 0 rgba(0,0,0,.45)); }
+
+  /* diário */
+  .diary { flex: 0 1 auto; max-height: 60%; overflow: hidden; display: flex; flex-direction: column; }
+  #log { font-size: 8px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; overflow: hidden; min-height: 0; }
+  #log div { padding-left: 11px; position: relative; flex: none; }
+  #log div::before { content: ''; position: absolute; left: 1px; top: 3px; width: 4px; height: 4px; background: var(--muted); opacity: .5; }
+  #log div:first-child { color: var(--text); }
+  #log div:first-child::before { background: var(--gold); opacity: 1; }
+  #log:empty::after { content: 'Nenhum lance ainda.'; opacity: .6; }
+  .hint { font-size: 7px; color: var(--muted); line-height: 1.8; }
+
+  /* ---------- botões ---------- */
+  button, select {
+    font: inherit; font-size: 8px; color: var(--text); background: var(--btn); border: 3px solid var(--line);
+    box-shadow: inset -3px -3px 0 var(--btn-lo), inset 3px 3px 0 var(--btn-hi); padding: 8px 9px; cursor: pointer;
+  }
+  button:hover, select:hover { filter: brightness(1.15); }
+  button:active { box-shadow: inset 3px 3px 0 var(--btn-lo); transform: translateY(1px); }
+  button:disabled { opacity: .45; cursor: not-allowed; filter: none; transform: none; }
+  button:focus-visible, select:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  button.primary { background: #2f7a3e; box-shadow: inset -3px -3px 0 #1d4f28, inset 3px 3px 0 var(--green); }
+  button[hidden] { display: none; }
+  button.icon { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+  button.icon canvas { width: 18px; height: 18px; }
+  button.toggle { display: inline-flex; align-items: center; gap: 8px; }
+  button.toggle::before { content: ''; width: 7px; height: 7px; background: #5a5470; box-shadow: 0 0 0 2px var(--line); }
+  button.toggle[aria-pressed="true"]::before { background: #6ee07f; }
+  label, .lbl { color: var(--muted); font-size: 8px; }
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatch { display: flex; padding: 4px; gap: 0; background: var(--panel3); box-shadow: none; }
+  .swatch i { width: 10px; height: 18px; display: block; }
+  .swatch[aria-pressed="true"] { outline: 3px solid var(--gold); outline-offset: 1px; }
+
+  /* ---------- menu suspenso no estilo do jogo ---------- */
+  .dd { position: relative; display: inline-block; }
+  .dd select { display: none; }
+  .dd-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 150px; text-align: left; }
+  .dd-btn canvas { width: 14px; height: 8px; flex: none; }
+  .dd-btn[aria-expanded="true"] { box-shadow: inset 3px 3px 0 var(--btn-lo); }
+  .dd-list { position: fixed; z-index: 1000; display: none; padding: 4px; background: var(--panel); border: 3px solid var(--line);
+             box-shadow: inset 0 3px 0 var(--panel2), 0 0 0 3px var(--wood), 0 0 0 6px var(--line), 6px 8px 0 rgba(0,0,0,.45); }
+  .dd-list.open { display: block; }
+  .dd-list button { display: block; width: 100%; text-align: left; white-space: nowrap; background: transparent; border: 0; box-shadow: none;
+                    padding: 9px 12px 9px 24px; position: relative; color: var(--muted); }
+  .dd-list button:hover, .dd-list button:focus-visible { background: var(--panel2); color: var(--text); outline: none; filter: none; }
+  .dd-list button[aria-selected="true"] { color: var(--gold); }
+  .dd-list button[aria-selected="true"]::before { content: ''; position: absolute; left: 9px; top: 50%; width: 6px; height: 6px; margin-top: -3px; background: var(--gold); box-shadow: 1px 1px 0 var(--gold-lo); }
+
+  /* ---------- cursor do tema ---------- */
+  html, body { cursor: var(--cur), auto; }
+  button, select, summary, .brand, .overlay, .army .rk, .army .ct, .tok, #board { cursor: var(--cur-hand), pointer; }
+
+  /* ---------- pop-ups ---------- */
+  .pop { margin: auto; padding: 16px 18px; color: var(--text); background: var(--panel); border: 4px solid var(--line);
+         box-shadow: inset 0 3px 0 var(--panel2), 0 0 0 3px var(--wood), 0 0 0 6px var(--line), 8px 10px 0 rgba(0,0,0,.45);
+         width: min(88vw, 440px); max-height: 86dvh; overflow: auto; font-size: 8px; }
+  .pop::backdrop { background: rgba(5, 4, 10, .6); }
+  .pop h2 { margin: 0 0 14px; font-size: 10px; color: var(--gold); text-shadow: 2px 2px 0 var(--gold-lo); }
+  .pop .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .pop .close { margin-top: 6px; width: 100%; }
+  .pop ul { padding: 0; margin: 0 0 8px; list-style: none; color: var(--muted); }
+  .pop li { margin-bottom: 9px; padding-left: 14px; position: relative; line-height: 1.7; }
+  .pop li::before { content: ''; position: absolute; left: 0; top: 4px; width: 5px; height: 5px; background: var(--gold); }
+
+  /* ---------- sobreposições do tabuleiro ---------- */
+  .overlay { position: absolute; inset: 9px; display: none; align-items: center; justify-content: center;
+             background: rgba(10, 8, 20, .66); text-align: center; z-index: 2; }
+  .overlay.on { display: flex; }
+  .card { background: var(--panel); border: 4px solid var(--line); padding: 16px 18px; max-width: 90%;
+          box-shadow: inset 0 3px 0 var(--panel2), 0 0 0 3px var(--wood), 0 0 0 6px var(--line), 8px 10px 0 rgba(0,0,0,.45); }
+  .duelcard { width: 94%; max-width: 94%; padding: 8px; }
+  .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border: 3px solid var(--line); overflow: hidden; }
+  .stage canvas { width: 100%; height: 100%; }
+  .stage .tag { position: absolute; top: 5%; padding: 4px 6px; border: 3px solid var(--line); font-size: clamp(6px, 1.2vw, 9px); color: #fff; white-space: nowrap; }
+  .stage .tag.a { left: 3%; background: #2f5fd0; box-shadow: inset -2px -2px 0 #2148a8, inset 2px 2px 0 #7fa6ff; }
+  .stage .tag.b { right: 3%; background: #c23b3b; box-shadow: inset -2px -2px 0 #992b2b, inset 2px 2px 0 #f59a88; }
+  .stage .vs { position: absolute; top: 4%; left: 50%; transform: translateX(-50%); font-size: clamp(10px, 2vw, 16px); color: var(--gold); text-shadow: 2px 2px 0 #7a4a12; }
+  #duelText { margin-top: 8px; font-size: clamp(7px, 1.4vmin, 9px); min-height: 1.6em; }
+  .skiphint { font-size: 6px; color: var(--muted); margin-top: 3px; }
+  .endcard { padding: 20px 24px; cursor: var(--cur), auto; }
+  .endcard canvas { width: 56px; height: 56px; margin: 0 auto 10px; }
+  .endcard .row { display: flex; gap: 8px; justify-content: center; }
+  #endTitle { font-size: clamp(14px, 3vmin, 22px); margin-bottom: 8px; text-shadow: 3px 3px 0 rgba(0,0,0,.5); }
+  #endText { font-size: 8px; color: var(--muted); margin-bottom: 14px; }
+
+  /* ---------- tela de abertura ---------- */
+  .title { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center;
+           gap: clamp(14px, 3vh, 26px); text-align: center; padding: 20px; overflow: hidden; }
+  .title[hidden] { display: none; }
+  .title #titleSky { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+  .title::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent 55%, rgba(0,0,0,.55)); }
+  .title .crests { display: flex; align-items: center; gap: clamp(12px, 3vw, 28px); }
+  .title .crests canvas { width: clamp(44px, 8vmin, 72px); height: clamp(44px, 8vmin, 72px); filter: drop-shadow(4px 6px 0 rgba(0,0,0,.5)); animation: bob 1.6s steps(2) infinite; }
+  .title .crests canvas:last-child { animation-delay: .8s; }
+  @keyframes bob { 50% { transform: translateY(-4px); } }
+  .title h1 { font-size: clamp(22px, 6vw, 56px); white-space: normal; line-height: 1.2; letter-spacing: 3px;
+              text-shadow: 0 -3px 0 #fff3, 4px 4px 0 var(--gold-lo), 8px 8px 0 rgba(0,0,0,.5); }
+  .title .ribbon { padding: 8px 26px; font-size: clamp(7px, 1.2vw, 9px); color: #f7e9d0; background: #7a2a2a;
+                   box-shadow: inset 0 3px 0 #a33b3b, inset 0 -3px 0 #551b1b;
+                   clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%, 8px 50%); }
+  .menu { display: flex; flex-direction: column; gap: 12px; width: min(80vw, 300px); }
+  .menu button { font-size: 10px; padding: 13px 10px; }
+  .menu .sub { font-size: 7px; color: var(--muted); display: block; margin-top: 6px; }
+  .menu button.primary .sub { color: #cdeccf; }
+  .title .themes { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .blink { animation: pulse 1s steps(2) infinite; font-size: 7px; color: var(--muted); }
+
+  /* ---------- telas em pé (celular) ---------- */
+  @media (orientation: portrait) {
+    .top { height: 46px; padding: 0 10px; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 12px; padding: 50px 10px 12px; }
+    .side-l { display: none; }
+    .side { padding: 0 6px 6px; gap: 12px; justify-content: flex-start; }
+    .side .box h2 { display: none; }
+    .box { padding: 8px; }
+    #status { min-height: 64px; }
+    .tray { grid-template-columns: repeat(6, minmax(0, 46px)); justify-content: center; gap: 8px; }
+  }
+  /* ---------- telas baixas (celular deitado) ---------- */
+  @media (orientation: landscape) and (max-height: 520px) {
+    :root { --hud: 220px; --topbar: 40px; }
+    main { gap: 12px; padding: 8px 10px; }
+    .side { gap: 12px; }
+    .side .box h2, .side-l .hint { display: none; }
+    .box { padding: 7px; }
+    #status { min-height: 0; }
+    .tray { gap: 4px; }
+    .title { gap: 10px; }
+    .menu button { padding: 9px; }
+    .menu .sub { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="vignette"></div>
+
+<header class="top">
+  <button class="brand" id="btnHome" title="Voltar ao menu">
+    <canvas data-crest="0" aria-hidden="true"></canvas>
+    <h1>Impérios Ocultos</h1>
+    <canvas data-crest="1" aria-hidden="true"></canvas>
+  </button>
+  <div class="tools">
+    <button class="icon" popovertarget="popHelp" title="Como jogar" aria-label="Como jogar"><canvas data-icon="help"></canvas></button>
+    <button class="icon" popovertarget="popSettings" title="Ajustes" aria-label="Ajustes"><canvas data-icon="gear"></canvas></button>
+  </div>
+</header>
+
+<main>
+  <aside class="side side-l">
+    <div class="box diary">
+      <h2>Diário</h2>
+      <div id="log"></div>
+    </div>
+    <div class="hint" id="sideHint"></div>
+  </aside>
+
+  <div class="boardarea">
+    <div class="boardwrap" id="boardwrap">
+      <span class="stud tl"></span><span class="stud tr"></span><span class="stud bl"></span><span class="stud br"></span>
+      <canvas id="board" width="320" height="320"></canvas>
+      <div class="overlay" id="duel">
+        <div class="card duelcard">
+          <div class="stage">
+            <canvas id="duelScene" width="128" height="72"></canvas>
+            <div class="tag a" id="tagA"></div>
+            <div class="tag b" id="tagB"></div>
+            <div class="vs" id="vsTag">VS</div>
+          </div>
+          <div id="duelText"></div>
+          <div class="skiphint">clique para pular</div>
+        </div>
+      </div>
+      <div class="overlay" id="end">
+        <div class="card endcard">
+          <canvas id="endCrest" aria-hidden="true"></canvas>
+          <div id="endTitle"></div>
+          <div id="endText"></div>
+          <div class="row">
+            <button class="primary" id="btnAgain">Jogar de novo</button>
+            <button id="btnEndMenu">Menu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="side hud">
+    <div class="box">
+      <div id="status" aria-live="polite"></div>
+      <div class="actions">
+        <button class="primary" id="btnStart">Começar</button>
+        <button id="btnShuffle">Aleatório</button>
+        <button id="btnClear">Limpar</button>
+        <button id="btnNew" hidden>Novo jogo</button>
+      </div>
+    </div>
+    <div class="box" id="trayBox" hidden>
+      <h2>Bandeja</h2>
+      <div class="tray" id="tray"></div>
+    </div>
+    <div class="box" id="armyBox">
+      <h2>Exércitos</h2>
+      <div class="army" id="army"></div>
+    </div>
+  </aside>
+</main>
+
+<canvas id="ghost" width="32" height="32" aria-hidden="true"></canvas>
+
+<!-- tela de abertura -->
+<section class="title" id="titleScreen">
+  <canvas id="titleSky" aria-hidden="true"></canvas>
+  <div class="crests">
+    <canvas data-crest="0" aria-hidden="true"></canvas>
+    <h1>Impérios<br>Ocultos</h1>
+    <canvas data-crest="1" aria-hidden="true"></canvas>
+  </div>
+  <div class="ribbon">Estratégia de peças secretas</div>
+  <div class="menu">
+    <button class="primary" id="btnQuick">Batalha rápida<span class="sub">exército montado ao acaso</span></button>
+    <button id="btnBuild">Montar exército<span class="sub">arraste cada peça para o campo</span></button>
+    <button popovertarget="popHelp">Como jogar</button>
+  </div>
+  <div class="themes">
+    <span class="lbl">Tema</span>
+    <div class="swatches"></div>
+  </div>
+</section>
+
+<div class="pop" id="popSettings" popover>
+  <h2>Ajustes</h2>
+  <div class="field"><label for="level">Dificuldade do NPC</label>
+    <select id="level">
+      <option value="easy">Fácil</option>
+      <option value="medium" selected>Médio</option>
+      <option value="hard">Difícil</option>
+    </select>
+  </div>
+  <div class="field"><span class="lbl">Efeitos sonoros</span><button class="toggle" id="btnSound" aria-pressed="true">Som</button></div>
+  <div class="field"><span class="lbl">Animação dos duelos</span><button class="toggle" id="btnAnim" aria-pressed="true">Animação</button></div>
+  <div class="field"><label for="rehide">Peças reveladas</label>
+    <select id="rehide">
+      <option value="off" selected>Ficam visíveis</option>
+      <option value="now">Ocultam após o duelo</option>
+      <option value="round">Ocultam após 1 rodada</option>
+    </select>
+  </div>
+  <div class="field"><span class="lbl">Tema de cor</span><div class="swatches"></div></div>
+  <button class="close" id="btnMenu">Voltar ao menu</button>
+  <button class="close" popovertarget="popSettings" popovertargetaction="hide">Fechar</button>
+</div>
+
+<div class="pop" id="popHelp" popover>
+  <h2>Como jogar</h2>
+  <ul>
+    <li>Você comanda o império azul. As peças vermelhas ficam ocultas até um duelo.</li>
+    <li>Na preparação, arraste suas peças (ou clique em duas) para trocá-las de lugar. Em "Montar exército", arraste cada peça da bandeja para as 4 fileiras de baixo.</li>
+    <li>Cada turno move uma peça uma casa (frente, trás ou lados). Água não pode ser atravessada.</li>
+    <li>Mover para cima de uma peça rival inicia um duelo: a patente maior vence; empate elimina as duas.</li>
+    <li>Batedor (2) corre em linha reta. Sapador (3) desarma Paiol. Emissário (1) derrota o Imperador (10) se atacar primeiro.</li>
+    <li>Paiol e Estandarte não se movem. Vence quem capturar o Estandarte rival ou deixar o rival sem jogadas.</li>
+    <li>Nos Ajustes, "Peças reveladas" pode fazer as peças voltarem a ficar ocultas depois de um duelo (vale para os dois lados: o NPC também esquece as suas).</li>
+    <li>Em Exércitos, passe o mouse sobre um número para ver o nome da peça.</li>
+  </ul>
+  <button class="close" popovertarget="popHelp" popovertargetaction="hide">Entendi</button>
+</div>
+
+<script src="engine.js"></script>
+<script src="ai.js"></script>
+<script src="art.js"></script>
+<script src="duel-anim.js"></script>
+<script src="decor.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

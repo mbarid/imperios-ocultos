@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impérios Ocultos — animações de duelo (demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #14121f; --panel: #221f33; --panel2: #2c2842; --line: #0b0a12; --text: #f1ead6; --muted: #a59fb8; --gold: #f6c744; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: 'Press Start 2P', ui-monospace, Menlo, monospace; font-size: 10px; line-height: 1.7;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; }
+  h1 { margin: 0; font-size: 14px; color: var(--gold); text-shadow: 2px 2px 0 #7a4a12; }
+  .card { background: var(--panel); border: 4px solid var(--line); box-shadow: inset 0 0 0 2px var(--panel2), 6px 8px 0 rgba(0,0,0,.4); padding: 12px; }
+  .stage { position: relative; width: min(92vw, 768px); aspect-ratio: 16 / 9; border: 4px solid var(--line); box-shadow: 0 0 0 4px #6b4a2a, 0 0 0 8px var(--line); overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .tag { position: absolute; top: 5%; padding: 6px 8px; border: 3px solid var(--line); font-size: clamp(7px, 1.4vw, 11px); color: #fff; white-space: nowrap; }
+  .tag.a { left: 3%; background: #2f5fd0; box-shadow: inset -3px -3px 0 #2148a8, inset 3px 3px 0 #7fa6ff; }
+  .tag.b { right: 3%; background: #c23b3b; box-shadow: inset -3px -3px 0 #992b2b, inset 3px 3px 0 #f59a88; }
+  .vs { position: absolute; top: 4%; left: 50%; transform: translateX(-50%); font-size: clamp(12px, 2.6vw, 22px); color: var(--gold); text-shadow: 3px 3px 0 #7a4a12; }
+  #caption { min-height: 2.4em; text-align: center; font-size: 10px; margin-top: 12px; }
+  .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; max-width: min(92vw, 768px); }
+  button { font: inherit; font-size: 8px; color: var(--text); background: #3a3558; border: 3px solid var(--line);
+           box-shadow: inset -3px -3px 0 #25213a, inset 3px 3px 0 #504a78; padding: 8px 10px; cursor: pointer; }
+  button:hover { background: #474070; }
+  button.on { background: #2f7a3e; box-shadow: inset -3px -3px 0 #1d4f28, inset 3px 3px 0 #49a55b; }
+</style>
+</head>
+<body>
+<h1>Duelos — demo das animações</h1>
+<div class="card">
+  <div class="stage">
+    <canvas id="scene" width="128" height="72"></canvas>
+    <div class="tag a" id="tagA"></div>
+    <div class="tag b" id="tagB"></div>
+    <div class="vs" id="vs">VS</div>
+  </div>
+  <div id="caption"></div>
+  <div class="row" id="buttons"></div>
+</div>
+
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="duel-anim.js"></script>
+<script>
+(function () {
+  'use strict';
+  const E = window.Engine;
+  // Cenários de exemplo: [nome, atacante, defensor]. known:false = peça vermelha ainda oculta.
+  const SCENES = [
+    ['Vitória', { o: 0, t: 7 }, { o: 1, t: 6, known: false }],
+    ['Derrota', { o: 0, t: 4 }, { o: 1, t: 8, known: false }],
+    ['Empate', { o: 0, t: 5 }, { o: 1, t: 5, known: true }],
+    ['Paiol explode', { o: 0, t: 6 }, { o: 1, t: E.BOMB, known: false }],
+    ['Sapador desarma', { o: 0, t: 3 }, { o: 1, t: E.BOMB, known: false }],
+    ['Rival ataca', { o: 1, t: 9, known: false }, { o: 0, t: 7 }],
+    ['Emissário x Imperador', { o: 0, t: 1 }, { o: 1, t: 10, known: true }],
+    ['Estandarte', { o: 0, t: 2 }, { o: 1, t: E.FLAG, known: false }],
+  ];
+
+  let actx = null;
+  function ctx() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; } }
+  const sfx = {
+    beep(freq, dur, type, delay, freqEnd) {
+      if (!actx) return;
+      const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + (delay || 0);
+      o.type = type || 'square'; o.frequency.setValueAtTime(freq, t0);
+      if (freqEnd) o.frequency.exponentialRampToValueAtTime(freqEnd, t0 + dur);
+      g.gain.setValueAtTime(0.05, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0 + dur);
+    },
+    noise(dur, vol) {
+      if (!actx) return;
+      const n = Math.floor(actx.sampleRate * dur), b = actx.createBuffer(1, n, actx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const s = actx.createBufferSource(), g = actx.createGain();
+      s.buffer = b; g.gain.value = vol || 0.08; s.connect(g); g.connect(actx.destination); s.start();
+    },
+  };
+
+  const hud = { tags: [document.getElementById('tagA'), document.getElementById('tagB')], vs: document.getElementById('vs'), cap: document.getElementById('caption') };
+  const cv = document.getElementById('scene');
+  let current = null;
+  function evOf(s) { const [, a, d] = s; return { attacker: a, defender: d, result: E.duel(a.t, d.t) }; }
+  function run(i, withSound) {
+    if (current) current.skip();
+    document.querySelectorAll('#buttons button').forEach((b, k) => b.classList.toggle('on', k === i));
+    current = DuelAnim.play(cv, evOf(SCENES[i]), { hud, sfx: withSound ? sfx : null, hold: 0 });
+  }
+  const box = document.getElementById('buttons');
+  SCENES.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.textContent = s[0];
+    b.addEventListener('click', () => { ctx(); run(i, true); });
+    box.appendChild(b);
+  });
+  window.__demo = { SCENES, evOf, hud };
+  run(0, false); // a primeira toca sem som (o navegador só libera áudio depois de um clique)
+})();
+</script>
+</body>
+</html>
