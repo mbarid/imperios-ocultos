@@ -153,14 +153,37 @@
   const SW = 240, SH = 135;
   let skyBase = null;
   const MOON = { x: 190, y: 24 };
-  // A lua fica sempre dentro da parte visível do céu (a imagem é cortada em telas em pé ou muito largas).
+  // A lua fica na parte visível do céu (a imagem é cortada conforme a tela) e longe do logo e dos menus.
+  const MOON_GAP = 12; // raio da lua (7) + folga
   function placeMoon() {
     const r = sky.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const visW = Math.min(SW, SH * r.width / r.height);
-    const visH = Math.min(SH, SW * r.height / r.width);
-    MOON.x = Math.round(Math.min(190, (SW + visW) / 2 - Math.max(16, visW * 0.2)));
-    MOON.y = Math.round(Math.max(24, (SH - visH) / 2 + 16));
+    const k = Math.max(r.width / SW, r.height / SH);
+    const ox = (r.width - SW * k) / 2, oy = (r.height - SH * k) / 2;
+    const boxes = [];
+    document.querySelectorAll('#titleScreen .crests, #ribbon, #mainMenu, #lobby, #titleMsg, #titleScreen .themes, #titleScreen .ver-title').forEach((el) => {
+      const b = el.getBoundingClientRect();
+      if (!b.width || !b.height) return;
+      boxes.push([(b.left - r.left - ox) / k, (b.top - r.top - oy) / k, (b.right - r.left - ox) / k, (b.bottom - r.top - oy) / k]);
+    });
+    const left = Math.max(0, -ox / k), right = Math.min(SW, (r.width - ox) / k);
+    const top = Math.max(0, -oy / k);
+    const clear = (x, y) => boxes.every(([x0, y0, x1, y1]) => {
+      const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1);
+      return dx * dx + dy * dy > MOON_GAP * MOON_GAP;
+    });
+    // lugar preferido: canto de cima à direita; procura o ponto livre mais próximo dele
+    const px = right - Math.max(16, (right - left) * 0.2), py = top + 18;
+    let best = null, bestD = Infinity;
+    for (let y = top + 11; y <= Math.min(top + 72, 80); y += 2) {
+      for (let x = left + 12; x <= right - 12; x += 2) {
+        if (!clear(x, y)) continue;
+        const d = (x - px) * (x - px) + (y - py) * (y - py) * 2;
+        if (d < bestD) { bestD = d; best = [x, y]; }
+      }
+    }
+    if (!best) best = [right - 14, top + 11];
+    MOON.x = Math.round(best[0]); MOON.y = Math.round(best[1]);
   }
   function paintScene() {
     if (!sky) return;
@@ -221,6 +244,7 @@
     const c = sky.getContext('2d');
     c.drawImage(skyBase, 0, 0);
     stars.forEach((s) => {
+      if (Math.hypot(s.x - MOON.x, s.y - MOON.y) < 10) return;
       const on = (skyTick + s.ph) % 8;
       c.fillStyle = zombie ? (on === 0 ? '#d8c8c8' : on < 4 ? '#6d5a6a' : '#2e2430') : on === 0 ? '#ffffff' : on < 4 ? '#b9aed6' : '#6c6290';
       c.fillRect(s.x, s.y, 1, 1);
@@ -230,13 +254,17 @@
   if (sky) {
     sky.width = SW; sky.height = SH;
     setInterval(() => { skyTick++; drawSky(); }, 400);
-    let moonWas = '';
-    window.addEventListener('resize', () => {
+    // Reposiciona a lua quando a tela muda (giro do celular, fonte carregada, menu trocado pela sala).
+    const title = document.getElementById('titleScreen');
+    const recheck = () => {
+      if (title && title.hidden) return;
       const before = MOON.x + ',' + MOON.y;
       placeMoon();
-      const now = MOON.x + ',' + MOON.y;
-      if (now !== before && now !== moonWas) { moonWas = now; paintScene(); }
-    });
+      if (MOON.x + ',' + MOON.y !== before) paintScene();
+    };
+    window.addEventListener('resize', recheck);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(recheck);
+    setInterval(recheck, 800);
   }
 
   // ---------- brasões ----------

@@ -14,17 +14,39 @@
   const HOME = E.homeRows(0);
   const isHome = (i) => HOME.includes((i / N) | 0);
 
+  // Altura da casa: 32 (quadrada) ou mais alta no celular em pé, para o tabuleiro ocupar a tela.
+  let CH = CELL;
+  let bigNum = false;
+  const cx = (i) => (i % N) * CELL;
+  const cy = (i) => ((i / N) | 0) * CH;
+
   function frame(i, color) {
-    const x = (i % N) * CELL;
-    const y = ((i / N) | 0) * CELL;
-    px(ctx, x, y, CELL, 1, color); px(ctx, x, y + CELL - 1, CELL, 1, color);
-    px(ctx, x, y, 1, CELL, color); px(ctx, x + CELL - 1, y, 1, CELL, color);
+    const x = cx(i);
+    const y = cy(i);
+    px(ctx, x, y, CELL, 1, color); px(ctx, x, y + CH - 1, CELL, 1, color);
+    px(ctx, x, y, 1, CH, color); px(ctx, x + CELL - 1, y, 1, CH, color);
   }
   function corners(i, color) {
-    const x = (i % N) * CELL;
-    const y = ((i / N) | 0) * CELL;
-    [[0, 0], [CELL - 5, 0], [0, CELL - 2], [CELL - 5, CELL - 2]].forEach(([a, b]) => px(ctx, x + a, y + b, 5, 2, color));
-    [[0, 0], [CELL - 2, 0], [0, CELL - 5], [CELL - 2, CELL - 5]].forEach(([a, b]) => px(ctx, x + a, y + b, 2, 5, color));
+    const x = cx(i);
+    const y = cy(i);
+    [[0, 0], [CELL - 5, 0], [0, CH - 2], [CELL - 5, CH - 2]].forEach(([a, b]) => px(ctx, x + a, y + b, 5, 2, color));
+    [[0, 0], [CELL - 2, 0], [0, CH - 5], [CELL - 2, CH - 5]].forEach(([a, b]) => px(ctx, x + a, y + b, 2, 5, color));
+  }
+
+  // No celular em pé o tabuleiro estica na vertical para aproveitar a altura livre.
+  function fitBoard() {
+    const area = document.querySelector('.boardarea').getBoundingClientRect();
+    const portrait = innerHeight > innerWidth && innerWidth < 820;
+    let h = CELL;
+    if (portrait && area.width > 0) h = Math.round(Math.max(CELL, Math.min(CELL * 1.5, CELL * (area.height - 12) / (area.width - 12))) / 2) * 2;
+    if (h === CH && portrait === bigNum) return;
+    CH = h;
+    bigNum = portrait;
+    window.Art.setCellH(CH, bigNum);
+    cv.height = CH * N;
+    $('boardwrap').style.setProperty('--ratio', String(CH / CELL));
+    const g = $('ghost'); g.height = CH;
+    if (S) draw();
   }
 
   // ---------- estado ----------
@@ -53,7 +75,7 @@
   function draw() {
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) drawTile(ctx, r, c, tick);
     if (S.phase === 'setup' && (drag || pick !== null)) {
-      for (let i = 0; i < N * N; i++) if (isHome(i) && !S.board[i]) px(ctx, (i % N) * CELL + 2, ((i / N) | 0) * CELL + 2, CELL - 4, CELL - 4, 'rgba(255,227,107,.22)');
+      for (let i = 0; i < N * N; i++) if (isHome(i) && !S.board[i]) px(ctx, cx(i) + 2, cy(i) + 2, CELL - 4, CH - 4, 'rgba(255,227,107,.22)');
     }
     if (S.last && S.phase !== 'setup') { frame(S.last.from, 'rgba(255,255,255,.45)'); frame(S.last.to, 'rgba(255,255,255,.8)'); }
     for (let i = 0; i < N * N; i++) {
@@ -61,28 +83,28 @@
       if (!p) continue;
       if (moving && i === moving.from) continue;
       if (drag && drag.active && drag.from === i) {
-        px(ctx, (i % N) * CELL + 2, ((i / N) | 0) * CELL + 2, CELL - 4, CELL - 4, 'rgba(0,0,0,.25)');
+        px(ctx, cx(i) + 2, cy(i) + 2, CELL - 4, CH - 4, 'rgba(0,0,0,.25)');
         continue;
       }
       const hidden = p.o === 1 && !p.revealed && S.phase !== 'over';
-      drawToken(ctx, (i % N) * CELL, ((i / N) | 0) * CELL, p.t, p.o, hidden, p.revealed && S.phase === 'play');
+      drawToken(ctx, cx(i), cy(i), p.t, p.o, hidden, p.revealed && S.phase === 'play', CH);
     }
     if (drag && drag.active && drag.over !== null) { frame(drag.over, '#ffe36b'); corners(drag.over, '#ffe36b'); }
     if (sel !== null) { frame(sel, '#ffe36b'); corners(sel, '#ffe36b'); }
     targets.forEach((i) => {
       if (S.board[i]) corners(i, '#ffffff');
       else {
-        const x = (i % N) * CELL + CELL / 2 - 3;
-        const y = ((i / N) | 0) * CELL + CELL / 2 - 3;
+        const x = cx(i) + CELL / 2 - 3;
+        const y = cy(i) + CH / 2 - 3;
         px(ctx, x, y, 6, 6, 'rgba(0,0,0,.35)');
         px(ctx, x + 1, y + 1, 4, 4, '#ffe36b');
       }
     });
     if (moving) {
       const m = moving;
-      px(ctx, m.x + 4, m.y + 26, 24, 4, 'rgba(0,0,0,' + (0.35 - m.hop * 0.03) + ')');
+      px(ctx, m.x + 4, m.y + CH - 6, 24, 4, 'rgba(0,0,0,' + (0.35 - m.hop * 0.03) + ')');
       const hidden = m.p.o === 1 && !m.p.revealed;
-      drawToken(ctx, m.x, m.y - m.hop, m.p.t, m.p.o, hidden, false);
+      drawToken(ctx, m.x, m.y - m.hop, m.p.t, m.p.o, hidden, false, CH);
     }
   }
 
@@ -272,9 +294,10 @@
   }
   function showGhost(x, y) {
     const g = $('ghost');
-    const size = cv.getBoundingClientRect().width / N;
-    g.style.width = size + 'px'; g.style.height = size + 'px';
-    g.style.left = (x - size / 2) + 'px'; g.style.top = (y - size * 0.7) + 'px';
+    const rect = cv.getBoundingClientRect();
+    const size = rect.width / N, tall = rect.height / N;
+    g.style.width = size + 'px'; g.style.height = tall + 'px';
+    g.style.left = (x - size / 2) + 'px'; g.style.top = (y - tall * 0.7) + 'px';
     g.style.display = 'block';
   }
   window.addEventListener('pointermove', (e) => {
@@ -283,8 +306,8 @@
       if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
       drag.active = true; sel = null; pick = null;
       const g = $('ghost').getContext('2d');
-      g.clearRect(0, 0, CELL, CELL);
-      drawToken(g, 0, 0, drag.t, 0, false, false);
+      g.clearRect(0, 0, CELL, CH);
+      drawToken(g, 0, 0, drag.t, 0, false, false, CH);
       sfx.pick();
     }
     showGhost(e.clientX, e.clientY);
@@ -349,9 +372,9 @@
   // ---------- movimento com deslize e tremidinha ----------
   function animateMove(from, to) {
     const p = S.board[from];
-    const fx = (from % N) * CELL, fy = ((from / N) | 0) * CELL;
-    const tx = (to % N) * CELL, ty = ((to / N) | 0) * CELL;
-    const cells = (Math.abs(fx - tx) + Math.abs(fy - ty)) / CELL;
+    const fx = cx(from), fy = cy(from);
+    const tx = cx(to), ty = cy(to);
+    const cells = Math.abs(fx - tx) / CELL + Math.abs(fy - ty) / CH;
     const dur = Math.min(170 + 70 * cells, 460);
     return new Promise((res) => {
       const t0 = performance.now();
@@ -819,6 +842,9 @@
 
   buildLegend();
   buildTray();
+  fitBoard();
+  window.addEventListener('resize', fitBoard);
+  if (window.ResizeObserver) new ResizeObserver(fitBoard).observe(document.querySelector('.boardarea'));
   newGame('random');
   setInterval(() => { tick++; if (!moving) draw(); }, 350);
 

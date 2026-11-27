@@ -3,6 +3,9 @@
   'use strict';
   const E = window.Engine;
   const CELL = 32;
+  let CH = CELL;  // altura da casa no tabuleiro: 32 (quadrada) ou mais alta quando a tela em pé sobra
+  let bigNum = false; // números grandes nas peças do tabuleiro (celular em pé)
+  function setCellH(h, big) { CH = h; bigNum = !!big; }
 
   const PAL_STD = [
     { main: '#2f5fd0', light: '#7fa6ff', dark: '#132a66', shade: '#2148a8', tint: '#cfdcf8', ground: '#9db5e8' },
@@ -213,32 +216,46 @@
 
   const CREST = ['y.y.y.y', 'yyyyyyy', 'yoyoyoy', 'yyyyyyy', '.......', '..yyy..', '.yyoyy.', '..yyy..'];
 
-  function drawToken(c, x, y, t, owner, hidden, marked) {
+  function glyph2(c, ch, x, y, color) {
+    const gph = GLYPH[ch];
+    for (let i = 0; i < 15; i++) if (gph[i] === '1') px(c, x + (i % 3) * 2, y + ((i / 3) | 0) * 2, 2, 2, color);
+  }
+
+  // h = altura da casa (32 normal). Em casas altas o número fica grande, para ler fácil no celular.
+  function drawToken(c, x, y, t, owner, hidden, marked, h) {
+    const ex = (h || CELL) - CELL;
     const p = PAL[owner];
-    px(c, x + 2, y + 3, 29, 28, 'rgba(0,0,0,.35)');
-    px(c, x + 1, y + 1, 30, 29, p.dark);
-    px(c, x + 2, y + 2, 28, 27, p.main);
+    px(c, x + 2, y + 3, 29, 28 + ex, 'rgba(0,0,0,.35)');
+    px(c, x + 1, y + 1, 30, 29 + ex, p.dark);
+    px(c, x + 2, y + 2, 28, 27 + ex, p.main);
     px(c, x + 2, y + 2, 28, 1, p.light);
-    px(c, x + 2, y + 2, 1, 27, p.light);
-    px(c, x + 2, y + 28, 28, 1, p.shade);
-    px(c, x + 29, y + 3, 1, 26, p.shade);
+    px(c, x + 2, y + 2, 1, 27 + ex, p.light);
+    px(c, x + 2, y + 28 + ex, 28, 1, p.shade);
+    px(c, x + 29, y + 3, 1, 26 + ex, p.shade);
     if (hidden) {
-      px(c, x + 5, y + 5, 22, 21, p.shade);
-      px(c, x + 6, y + 6, 20, 1, p.dark); px(c, x + 6, y + 24, 20, 1, p.dark);
-      px(c, x + 6, y + 6, 1, 19, p.dark); px(c, x + 25, y + 6, 1, 19, p.dark);
-      rowsAt(c, zombie ? CREST_Z : CREST, x + 12, y + 11, p);
+      px(c, x + 5, y + 5, 22, 21 + ex, p.shade);
+      px(c, x + 6, y + 6, 20, 1, p.dark); px(c, x + 6, y + 24 + ex, 20, 1, p.dark);
+      px(c, x + 6, y + 6, 1, 19 + ex, p.dark); px(c, x + 25, y + 6, 1, 19 + ex, p.dark);
+      rowsAt(c, zombie ? CREST_Z : CREST, x + 12, y + 11 + (ex >> 1), p);
       return;
     }
-    px(c, x + 4, y + 4, 24, 23, p.tint);
-    px(c, x + 4, y + 23, 24, 4, p.ground);
-    px(c, x + 4, y + 23, 24, 1, 'rgba(0,0,0,.12)');
-    sprite(c, t, owner, x + (E.isMovable(t) ? 10 : 8), y + 5);
+    px(c, x + 4, y + 4, 24, 23 + ex, p.tint);
+    px(c, x + 4, y + 23 + ex, 24, 4, p.ground);
+    px(c, x + 4, y + 23 + ex, 24, 1, 'rgba(0,0,0,.12)');
+    sprite(c, t, owner, x + (E.isMovable(t) ? 10 : 8), y + 5 + ex);
     if (E.isMovable(t)) {
       const txt = String(t);
-      const w = txt.length * 4 - 1;
-      px(c, x + 3, y + 3, w + 4, 9, p.dark);
-      px(c, x + 4, y + 4, w + 2, 7, '#1a1423');
-      for (let i = 0; i < txt.length; i++) glyph(c, txt[i], x + 5 + i * 4, y + 5, '#ffffff');
+      if (ex >= 6 || (h && bigNum)) {
+        const w = txt.length * 8 - 2;
+        px(c, x + 2, y + 2, w + 6, 15, p.dark);
+        px(c, x + 3, y + 3, w + 4, 13, '#1a1423');
+        for (let i = 0; i < txt.length; i++) glyph2(c, txt[i], x + 5 + i * 8, y + 5, '#ffffff');
+      } else {
+        const w = txt.length * 4 - 1;
+        px(c, x + 3, y + 3, w + 4, 9, p.dark);
+        px(c, x + 4, y + 4, w + 2, 7, '#1a1423');
+        for (let i = 0; i < txt.length; i++) glyph(c, txt[i], x + 5 + i * 4, y + 5, '#ffffff');
+      }
     }
     if (marked) { px(c, x + 25, y + 3, 4, 1, '#ffffff'); px(c, x + 28, y + 4, 1, 3, '#ffffff'); }
   }
@@ -251,18 +268,19 @@
 
   function drawTile(c, r, col, tick) {
     const x = col * CELL;
-    const y = r * CELL;
-    if (zombie) { zombieTile(c, r, col, tick, x, y); return; }
+    const y = r * CH;
+    const EX = CH - CELL;
+    if (zombie) { zombieTile(c, r, col, tick, x, y, EX); return; }
     if (E.isWater(r, col)) {
-      px(c, x, y, CELL, CELL, '#2a6fb5');
+      px(c, x, y, CELL, CH, '#2a6fb5');
       for (let k = 0; k < 3; k++) {
         const h = hash(r, col, 20 + k);
-        px(c, x + (h % 22) + 2, y + ((h >> 6) % 24) + 3, 8, 3, '#2565a8');
+        px(c, x + (h % 22) + 2, y + ((h >> 6) % (24 + EX)) + 3, 8, 3, '#2565a8');
       }
       for (let k = 0; k < 7; k++) {
         const h = hash(r, col, k);
         const wx = ((h % 26) + tick * (k % 2 ? 1 : 2)) % 26;
-        const wy = ((h >> 5) % 28) + 2;
+        const wy = ((h >> 5) % (28 + EX)) + 2;
         px(c, x + wx, y + wy, k % 3 ? 5 : 3, 1, k % 2 ? '#a9d4f7' : '#5a9cdc');
       }
       const top = !E.isWater(r - 1, col);
@@ -270,98 +288,98 @@
       const lef = !E.isWater(r, col - 1);
       const rig = !E.isWater(r, col + 1);
       if (top) { px(c, x, y, CELL, 3, '#e3d095'); px(c, x, y + 3, CELL, 1, '#8fc4f2'); }
-      if (lef) { px(c, x, y, 3, CELL, '#e3d095'); px(c, x + 3, y + (top ? 3 : 0), 1, CELL, '#8fc4f2'); }
-      if (bot) { px(c, x, y + CELL - 3, CELL, 3, '#c9b67c'); }
-      if (rig) { px(c, x + CELL - 3, y, 3, CELL, '#c9b67c'); }
+      if (lef) { px(c, x, y, 3, CH, '#e3d095'); px(c, x + 3, y + (top ? 3 : 0), 1, CH, '#8fc4f2'); }
+      if (bot) { px(c, x, y + CH - 3, CELL, 3, '#c9b67c'); }
+      if (rig) { px(c, x + CELL - 3, y, 3, CH, '#c9b67c'); }
       return;
     }
     const zone = r < 4 ? 1 : r > 5 ? 0 : 2;
     const base = zone === 2 ? ['#6aa84f', '#64a04a'] : zone === 0 ? ['#5c9c52', '#57954e'] : ['#7a9c48', '#749544'];
-    px(c, x, y, CELL, CELL, base[(r + col) % 2]);
+    px(c, x, y, CELL, CH, base[(r + col) % 2]);
     for (let k = 0; k < 5; k++) {
       const h = hash(r, col, k);
       const tx = x + (h % 26) + 2;
-      const ty = y + ((h >> 6) % 26) + 2;
+      const ty = y + ((h >> 6) % (26 + EX)) + 2;
       px(c, tx, ty, 1, 2, '#4a8340'); px(c, tx + 2, ty, 1, 2, '#4a8340'); px(c, tx + 1, ty + 1, 1, 1, '#8cc46a');
     }
     for (let k = 0; k < 4; k++) {
       const h = hash(r, col, 40 + k);
-      px(c, x + (h % 28) + 2, y + ((h >> 7) % 28) + 2, 2, 1, '#86bf63');
+      px(c, x + (h % 28) + 2, y + ((h >> 7) % (28 + EX)) + 2, 2, 1, '#86bf63');
     }
     const f = hash(r, col, 99);
     if (f % 5 === 0) {
       const fx = x + ((f >> 4) % 22) + 4;
-      const fy = y + ((f >> 9) % 22) + 4;
+      const fy = y + ((f >> 9) % (22 + EX)) + 4;
       const petal = (f >> 3) % 2 ? '#f7f2e4' : '#f6c744';
       px(c, fx, fy - 1, 1, 3, petal); px(c, fx - 1, fy, 3, 1, petal); px(c, fx, fy, 1, 1, '#d6453d');
     } else if (f % 11 === 3) {
       const sx = x + ((f >> 4) % 20) + 5;
-      const sy = y + ((f >> 9) % 20) + 6;
+      const sy = y + ((f >> 9) % (20 + EX)) + 6;
       px(c, sx, sy, 4, 2, '#9aa2a8'); px(c, sx + 1, sy - 1, 2, 1, '#c3cace'); px(c, sx, sy + 2, 4, 1, '#4a8340');
     }
-    px(c, x + CELL - 1, y, 1, CELL, 'rgba(0,0,0,.10)');
-    px(c, x, y + CELL - 1, CELL, 1, 'rgba(0,0,0,.10)');
+    px(c, x + CELL - 1, y, 1, CH, 'rgba(0,0,0,.10)');
+    px(c, x, y + CH - 1, CELL, 1, 'rgba(0,0,0,.10)');
   }
 
   // Campo dos mortos: grama seca, ossos, lápides e um pântano tóxico no lugar da água.
-  function zombieTile(c, r, col, tick, x, y) {
+  function zombieTile(c, r, col, tick, x, y, EX) {
     if (E.isWater(r, col)) {
-      px(c, x, y, CELL, CELL, '#365f27');
+      px(c, x, y, CELL, CH, '#365f27');
       for (let k = 0; k < 3; k++) {
         const h = hash(r, col, 20 + k);
-        px(c, x + (h % 22) + 2, y + ((h >> 6) % 24) + 3, 8, 3, '#2f5422');
+        px(c, x + (h % 22) + 2, y + ((h >> 6) % (24 + EX)) + 3, 8, 3, '#2f5422');
       }
       for (let k = 0; k < 6; k++) {
         const h = hash(r, col, k);
         const wx = ((h % 26) + tick * (k % 2 ? 1 : 2)) % 26;
-        const wy = ((h >> 5) % 28) + 2;
+        const wy = ((h >> 5) % (28 + EX)) + 2;
         px(c, x + wx, y + wy, k % 3 ? 4 : 2, 1, k % 2 ? '#a8ff5a' : '#6fbf3a');
       }
       const b = hash(r, col, 77 + (tick >> 1));
-      if (b % 3 === 0) { const bx = x + (b % 24) + 4, by = y + ((b >> 6) % 22) + 5; px(c, bx, by, 2, 2, '#c8ff8a'); px(c, bx, by, 1, 1, '#ffffff'); }
+      if (b % 3 === 0) { const bx = x + (b % 24) + 4, by = y + ((b >> 6) % (22 + EX)) + 5; px(c, bx, by, 2, 2, '#c8ff8a'); px(c, bx, by, 1, 1, '#ffffff'); }
       const top = !E.isWater(r - 1, col);
       const bot = !E.isWater(r + 1, col);
       const lef = !E.isWater(r, col - 1);
       const rig = !E.isWater(r, col + 1);
       if (top) { px(c, x, y, CELL, 3, '#6b5a3a'); px(c, x, y + 3, CELL, 1, '#7fd04a'); }
-      if (lef) { px(c, x, y, 3, CELL, '#6b5a3a'); px(c, x + 3, y + (top ? 3 : 0), 1, CELL, '#7fd04a'); }
-      if (bot) { px(c, x, y + CELL - 3, CELL, 3, '#54462c'); }
-      if (rig) { px(c, x + CELL - 3, y, 3, CELL, '#54462c'); }
+      if (lef) { px(c, x, y, 3, CH, '#6b5a3a'); px(c, x + 3, y + (top ? 3 : 0), 1, CH, '#7fd04a'); }
+      if (bot) { px(c, x, y + CH - 3, CELL, 3, '#54462c'); }
+      if (rig) { px(c, x + CELL - 3, y, 3, CH, '#54462c'); }
       return;
     }
     const zone = r < 4 ? 1 : r > 5 ? 0 : 2;
     const base = zone === 2 ? ['#5d6a43', '#58653f'] : zone === 0 ? ['#56633f', '#515e3b'] : ['#65653f', '#5f5f3b'];
-    px(c, x, y, CELL, CELL, base[(r + col) % 2]);
+    px(c, x, y, CELL, CH, base[(r + col) % 2]);
     for (let k = 0; k < 5; k++) {
       const h = hash(r, col, k);
       const tx = x + (h % 26) + 2;
-      const ty = y + ((h >> 6) % 26) + 2;
+      const ty = y + ((h >> 6) % (26 + EX)) + 2;
       px(c, tx, ty, 1, 2, '#3f4a2c'); px(c, tx + 2, ty, 1, 2, '#3f4a2c'); px(c, tx + 1, ty + 1, 1, 1, '#8a8a55');
     }
     for (let k = 0; k < 3; k++) {
       const h = hash(r, col, 40 + k);
-      px(c, x + (h % 28) + 2, y + ((h >> 7) % 28) + 2, 2, 1, '#6e7a4c');
+      px(c, x + (h % 28) + 2, y + ((h >> 7) % (28 + EX)) + 2, 2, 1, '#6e7a4c');
     }
     const f = hash(r, col, 99);
     if (f % 5 === 0) { // osso
       const fx = x + ((f >> 4) % 20) + 5;
-      const fy = y + ((f >> 9) % 22) + 4;
+      const fy = y + ((f >> 9) % (22 + EX)) + 4;
       px(c, fx, fy, 5, 1, '#e6dfc8'); px(c, fx - 1, fy - 1, 1, 1, '#e6dfc8'); px(c, fx - 1, fy + 1, 1, 1, '#e6dfc8');
       px(c, fx + 5, fy - 1, 1, 1, '#e6dfc8'); px(c, fx + 5, fy + 1, 1, 1, '#e6dfc8');
     } else if (f % 11 === 3) { // lápide
       const sx = x + ((f >> 4) % 18) + 6;
-      const sy = y + ((f >> 9) % 18) + 6;
+      const sy = y + ((f >> 9) % (18 + EX)) + 6;
       px(c, sx + 1, sy - 1, 3, 1, '#8d939a'); px(c, sx, sy, 5, 6, '#8d939a'); px(c, sx + 4, sy, 1, 6, '#5f656c');
       px(c, sx + 2, sy + 1, 1, 3, '#4b5056'); px(c, sx + 1, sy + 2, 3, 1, '#4b5056'); px(c, sx - 1, sy + 6, 7, 1, '#3a2e1c');
     } else if (f % 13 === 6) { // mão saindo da terra
       const hx = x + ((f >> 4) % 20) + 6;
-      const hy = y + ((f >> 9) % 18) + 8;
+      const hy = y + ((f >> 9) % (18 + EX)) + 8;
       px(c, hx - 1, hy + 4, 6, 1, '#3a2e1c'); px(c, hx + 1, hy, 2, 4, '#8fb86a');
       px(c, hx, hy - 2, 1, 2, '#8fb86a'); px(c, hx + 1, hy - 3, 1, 3, '#8fb86a'); px(c, hx + 2, hy - 3, 1, 3, '#8fb86a'); px(c, hx + 3, hy - 1, 1, 2, '#8fb86a');
     }
-    px(c, x + CELL - 1, y, 1, CELL, 'rgba(0,0,0,.14)');
-    px(c, x, y + CELL - 1, CELL, 1, 'rgba(0,0,0,.14)');
+    px(c, x + CELL - 1, y, 1, CH, 'rgba(0,0,0,.14)');
+    px(c, x, y + CH - 1, CELL, 1, 'rgba(0,0,0,.14)');
   }
 
-  window.Art = { CELL, PAL, px, sprite, drawToken, drawTile, setZombie, get zombie() { return zombie; } };
+  window.Art = { CELL, setCellH, get CH() { return CH; }, PAL, px, sprite, drawToken, drawTile, setZombie, get zombie() { return zombie; } };
 })();
