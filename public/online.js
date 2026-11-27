@@ -65,6 +65,14 @@
     move: (from, to) => act('move', { from, to }),
     rematch: () => act('rematch'),
     leave: () => { const s = session; endSession(); if (s) api('/api/leave', { room: s.room, token: s.token }).catch(() => {}); },
+    // O rival saiu: o servidor entrega o tabuleiro inteiro e encerra a sala; a partida segue aqui contra o bot.
+    takeover: async () => {
+      if (!session) throw new Error('Sem sala.');
+      const s = session;
+      const data = await api('/api/takeover', { room: s.room, token: s.token });
+      endSession();
+      return data.game;
+    },
     get active() { return !!session; },
     get room() { return session && session.room; },
   };
@@ -85,6 +93,7 @@
     $('lobbyTitle').textContent = mode === 'create' ? 'Criar sala' : 'Entrar numa sala';
     $('codeField').hidden = mode === 'create';
     $('rehideField').hidden = mode !== 'create';
+    $('timerField').hidden = mode !== 'create';
     if (mode === 'create') { $('inRehide').value = $('rehide').value; $('inRehide').dispatchEvent(new Event('change')); }
     $('lobbyGo').textContent = mode === 'create' ? 'Criar sala' : 'Entrar';
     $('lobbyGo').disabled = false;
@@ -106,7 +115,7 @@
     $('lobbyGo').disabled = true;
     try {
       const data = lobbyMode === 'create'
-        ? await api('/api/create', { name, rehide: $('inRehide').value })
+        ? await api('/api/create', { name, rehide: $('inRehide').value, timer: $('inTimer').value })
         : await api('/api/join', { name, room: $('inCode').value.trim().toUpperCase() });
       $('lobbyForm').hidden = true;
       $('lobbyWait').hidden = false;
@@ -124,6 +133,7 @@
     $('roomCode').textContent = v.room;
     $('pMe').textContent = v.me.name + ' (você)';
     $('roomRehide').textContent = REHIDE_TXT[v.rehide];
+    $('roomTimer').textContent = v.timer ? v.timer + ' segundos' : 'sem limite';
     const foeHere = v.foe && !v.foe.left;
     $('pFoe').textContent = foeHere ? v.foe.name + ' entrou!' : 'Aguardando adversário...';
     $('pFoeRow').classList.toggle('waiting', !foeHere);
@@ -151,6 +161,13 @@
     try { await navigator.clipboard.writeText(link); $('btnCopy').textContent = 'Link copiado!'; }
     catch (e) { $('btnCopy').textContent = link; }
     setTimeout(() => { $('btnCopy').textContent = 'Copiar link do convite'; }, 2200);
+  });
+
+  // Fechou a aba (ou recarregou): avisa o servidor na hora para o rival não ficar esperando.
+  window.addEventListener('pagehide', () => {
+    if (!session) return;
+    const body = JSON.stringify({ room: session.room, token: session.token });
+    try { navigator.sendBeacon('/api/away', new Blob([body], { type: 'application/json' })); } catch (e) { /* sem beacon */ }
   });
 
   // Link de convite (?sala=CÓDIGO) ou volta para a sala depois de recarregar a página.

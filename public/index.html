@@ -186,12 +186,24 @@
   .endcard canvas { width: 56px; height: 56px; margin: 0 auto 10px; }
   .endcard .row { display: flex; gap: 8px; justify-content: center; }
   #endTitle { font-size: clamp(14px, 3vmin, 22px); margin-bottom: 8px; text-shadow: 3px 3px 0 rgba(0,0,0,.5); }
-  #endText { font-size: 8px; color: var(--muted); margin-bottom: 14px; }
+  #endText, .ovtext { font-size: 8px; color: var(--muted); margin-bottom: 14px; line-height: 1.8; }
+  .ovtitle { font-size: clamp(12px, 2.6vmin, 18px); margin-bottom: 8px; color: var(--gold); text-shadow: 3px 3px 0 rgba(0,0,0,.5); }
+  #gone { z-index: 3; }
+
+  /* relógio da jogada */
+  .clock { position: relative; margin-top: 8px; height: 16px; background: var(--panel3); border: 3px solid var(--line); overflow: hidden; }
+  .clock i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--blue-main); transition: width .25s steps(2); }
+  .clock.foe i { background: var(--red-main); }
+  .clock.low i { background: #e8a23a; }
+  .clock.low.mine { animation: pulse .5s steps(2) infinite; }
+  .clock.paused i { background: var(--muted); opacity: .5; }
+  .clock span { position: relative; display: block; text-align: center; font-size: 7px; line-height: 10px; color: var(--text); text-shadow: 1px 1px 0 #000; }
 
   /* ---------- tela de abertura ---------- */
   .title { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center;
            gap: clamp(14px, 3vh, 26px); text-align: center; padding: 20px; overflow: hidden; }
   .title[hidden] { display: none; }
+  .title.quake { animation: thud2 .4s steps(6); }
   .title #titleSky { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
   .title::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent 55%, rgba(0,0,0,.55)); }
   .title .crests { display: flex; align-items: center; gap: clamp(12px, 3vw, 28px); }
@@ -285,7 +297,7 @@
     <canvas data-crest="1" aria-hidden="true"></canvas>
   </button>
   <div class="tools">
-    <button class="ver" popovertarget="popLog" title="Novidades desta versão">v1.1</button>
+    <button class="ver" popovertarget="popLog" title="Novidades desta versão">v1.2</button>
     <button class="icon" popovertarget="popHelp" title="Como jogar" aria-label="Como jogar"><canvas data-icon="help"></canvas></button>
     <button class="icon" popovertarget="popSettings" title="Ajustes" aria-label="Ajustes"><canvas data-icon="gear"></canvas></button>
   </div>
@@ -316,6 +328,17 @@
           <div class="skiphint">clique para pular</div>
         </div>
       </div>
+      <div class="overlay" id="gone">
+        <div class="card endcard">
+          <canvas id="goneCrest" aria-hidden="true"></canvas>
+          <div id="goneTitle" class="ovtitle">O RIVAL SAIU</div>
+          <div id="goneText" class="ovtext"></div>
+          <div class="row">
+            <button class="primary" id="btnBot">Continuar com bot</button>
+            <button id="btnQuit">Encerrar</button>
+          </div>
+        </div>
+      </div>
       <div class="overlay" id="end">
         <div class="card endcard">
           <canvas id="endCrest" aria-hidden="true"></canvas>
@@ -333,6 +356,7 @@
   <aside class="side hud">
     <div class="box">
       <div id="status" aria-live="polite"></div>
+      <div class="clock" id="clock" hidden><i id="clockBar"></i><span id="clockText"></span></div>
       <div class="actions">
         <button class="primary" id="btnStart">Começar</button>
         <button id="btnShuffle">Aleatório</button>
@@ -361,7 +385,7 @@
     <h1>Impérios<br>Ocultos</h1>
     <canvas data-crest="1" aria-hidden="true"></canvas>
   </div>
-  <div class="ribbon">Estratégia de peças secretas</div>
+  <div class="ribbon" id="ribbon">Estratégia de peças secretas</div>
   <p class="err" id="titleMsg" role="status"></p>
   <div class="menu" id="mainMenu">
     <div class="group">Contra o bot</div>
@@ -389,6 +413,13 @@
         </select>
         <small>Você escolhe a regra; ela vale para os dois jogadores.</small>
       </div>
+      <div class="inp" id="timerField"><span>Tempo por jogada</span>
+        <select id="inTimer">
+          <option value="0" selected>Sem limite</option>
+          <option value="30">30 segundos</option>
+        </select>
+        <small>Com tempo, quem não mexer em 30 segundos passa a vez.</small>
+      </div>
       <label class="inp" id="codeField">Código da sala<input id="inCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
       <div class="err" id="lobbyErr" role="alert"></div>
       <div class="pair">
@@ -405,7 +436,7 @@
         <li id="pFoeRow" class="waiting"><i class="s1"></i><span id="pFoe">Aguardando adversário...</span></li>
       </ul>
       <p class="lbl" id="lobbyHint"></p>
-      <p class="lbl">Peças reveladas: <span id="roomRehide"></span></p>
+      <p class="lbl">Peças reveladas: <span id="roomRehide"></span><br>Tempo por jogada: <span id="roomTimer"></span></p>
       <button id="lobbyCancel">Cancelar</button>
     </div>
   </div>
@@ -413,7 +444,7 @@
     <span class="lbl">Tema</span>
     <div class="swatches"></div>
   </div>
-  <button class="ver ver-title" popovertarget="popLog">v1.1 · novidades</button>
+  <button class="ver ver-title" popovertarget="popLog">v1.2 · novidades</button>
 </section>
 
 <div class="pop" id="popSettings" popover>
@@ -442,6 +473,12 @@
 <div class="pop" id="popLog" popover>
   <h2>Novidades</h2>
   <div class="vlog">
+    <h3>Versão 1.2 <span>27/11/2026</span></h3>
+    <ul>
+      <li>Se o rival sair da sala ou fechar a aba no meio da partida, você escolhe: continuar contra o bot ou encerrar.</li>
+      <li>Quem cria a sala pode ligar o tempo por jogada: 30 segundos para mexer, senão a vez passa.</li>
+      <li>Surpresas.</li>
+    </ul>
     <h3>Versão 1.1 <span>27/11/2026</span></h3>
     <ul>
       <li>Paiol agora sai do jogo quando explode: ele e a peça que o atacou são removidos.</li>

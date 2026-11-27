@@ -6,6 +6,8 @@ Jogo de estratégia de peças secretas em pixel art: capture o Estandarte rival.
 
 - **Contra o bot:** batalha rápida (exército montado ao acaso) ou montagem manual arrastando as peças.
 - **2 jogadores online:** um cria a sala e recebe um código de 4 letras; o outro entra com o código ou pelo link de convite.
+- Quem cria a sala pode ligar o tempo por jogada (30 segundos; quem não mexer passa a vez).
+- Se o rival sair ou fechar a aba no meio da partida, você escolhe entre continuar contra o bot ou encerrar.
 - Animações de duelo, 5 temas de cor, cursor e menus no estilo do jogo, e a opção de as peças reveladas voltarem a se esconder.
 
 ## Rodar no computador

@@ -4,13 +4,21 @@
   const E = window.Engine;
   const CELL = 32;
 
-  const PAL = [
+  const PAL_STD = [
     { main: '#2f5fd0', light: '#7fa6ff', dark: '#132a66', shade: '#2148a8', tint: '#cfdcf8', ground: '#9db5e8' },
     { main: '#c23b3b', light: '#f59a88', dark: '#5e1717', shade: '#992b2b', tint: '#f7d6cc', ground: '#e2a898' },
   ];
+  // Paleta dos mortos-vivos: as mesmas cores dos impérios, mais sujas.
+  const PAL_Z = [
+    { main: '#34589c', light: '#7f9cc8', dark: '#121f3d', shade: '#26437a', tint: '#c3cdb4', ground: '#7d8a66' },
+    { main: '#a32e2e', light: '#d77a6c', dark: '#4a1010', shade: '#7c2121', tint: '#d6c7b0', ground: '#8f7a5c' },
+  ];
+  const PAL = PAL_STD.map((p) => Object.assign({}, p));
   const INK = {
     k: '#1a1423', s: '#f2c79a', d: '#c98f62', w: '#f7f2e4', y: '#f6c744', o: '#b9861f',
     g: '#dbe1e8', h: '#8b95a3', b: '#9a6a36', n: '#5a3a1c', r: '#d6453d', e: '#33293a', p: '#7b4fb0',
+    // tons dos mortos-vivos
+    z: '#8fb86a', Z: '#5d8645', v: '#a8ff5a', G: '#3f7a3a', q: '#9fd8b0', P: '#e894a4', R: '#b45468', x: '#8a1f1f', c: '#ff3b2f',
   };
 
   // Corpo base (16x19). T/t/u = cores do império.
@@ -32,6 +40,28 @@
     '....kTTTTTTk....',
     '....kwwkkwwk....',
     '....kwwkkwwk....',
+    '....knnkknnk....',
+    '....kkkkkkkk....',
+  ];
+  // Corpo do morto-vivo: pele verde, olhos vermelhos, braço esticado e roupa rasgada.
+  const ZBASE = [
+    '................',
+    '................',
+    '................',
+    '................',
+    '.....kkkkkk.....',
+    '....kzzzzzzk....',
+    '....kzczzcZk....',
+    '....kzzzzZZk....',
+    '.....kwkwkk.....',
+    '....kkTTTTkk....',
+    '...ktTTkTTTkkkk.',
+    '...ktTTTTzTuuzzk',
+    '...kzTTTTTTkkkk.',
+    '...kxTTzTTTk....',
+    '....kTkTTkTk....',
+    '....kwwkkwwk....',
+    '....kzwkkwzk....',
     '....knnkknnk....',
     '....kkkkkkkk....',
   ];
@@ -106,6 +136,48 @@
     ],
   };
 
+  const FULL_Z = {
+    11: [ // Barril tóxico
+      '................', '.......v........', '......v.v.......', '........v.......', '................',
+      '................', '....kkkkkkkk....', '...kvvvvvvvvk...', '..kGGvGGGGvGGk..', '..khhhhhhhhhhk..',
+      '..kGGGGyyGGGGk..', '..kGGGyyyyGGGk..', '..kGGGGyyGGGGk..', '..kGGGyGGyGGGk..', '..khhhhhhhhhhk..',
+      '..kGGGGGGGGvGk..', '...kGGGGGGGvk...', '....kkkkkkkvk...', '...........v....',
+    ],
+    0: [ // Cérebro no pote
+      '................', '................', '.....kkkkkk.....', '....khhhhhhk....', '....kkkkkkkk....',
+      '...kqqqqqqqqk...', '...kqPPPPPPqk...', '...kPPRPPRPPk...', '...kPRPPRPPPk...', '...kPPPRPPRPk...',
+      '...kqPPPPPPqk...', '...kqqqPPqqqk...', '...kqqqqqqvqk...', '...kqvqqqqqqk...', '...kqqqqqvqqk...',
+      '..kkkkkkkkkkkk..', '..kTTTTTTTTTTk..', '..kuuuuuuuuuuk..', '..kkkkkkkkkkkk..',
+    ],
+  };
+  const CREST_Z = ['..www..', '.wwwww.', 'wwwwwww', 'wkkwkkw', 'wwwwwww', '.wwkww.', '.w.w.w.', '.wwwww.'];
+
+  // Nomes e descrições na versão dos mortos-vivos (o motor continua o mesmo).
+  const STD_NAMES = {};
+  const STD_DESC = {};
+  E.TYPES.forEach((x) => { STD_NAMES[x.t] = x.name; STD_DESC[x.t] = x.desc; });
+  const Z_NAMES = { 10: 'Rei Zumbi', 9: 'Necromante', 8: 'Capitão Podre', 7: 'Cavaleiro Morto', 6: 'Pirata Zumbi', 5: 'Lanceiro Podre',
+                    4: 'Atirador Zumbi', 3: 'Coveiro', 2: 'Corredor', 1: 'Sussurrador', 11: 'Barril Tóxico', 0: 'Cérebro' };
+  const Z_DESC = {
+    10: 'O morto mais forte. Só cai para o Sussurrador (quando atacado) ou para um Barril Tóxico.',
+    9: 'Levanta os mortos e comanda a horda.', 8: 'Afundou com o navio e voltou.', 7: 'Armadura enferrujada, fome intacta.',
+    6: 'Perdeu o olho, não o sabre.', 5: 'Ainda segura a lança.', 4: 'Mira mal, morde bem.',
+    3: 'Único que sabe lacrar um Barril Tóxico.', 2: 'Zumbi veloz: corre quantas casas livres quiser em linha reta.',
+    1: 'Derrota o Rei Zumbi se atacar primeiro. Perde para todo o resto.',
+    11: 'Não se move. Derrete quem o atacar e some junto; só o Coveiro o lacra.',
+    0: 'Não se move. Quem capturar o do rival vence.',
+  };
+  let zombie = false;
+  function setZombie(on) {
+    zombie = !!on;
+    (zombie ? PAL_Z : PAL_STD).forEach((p, i) => Object.assign(PAL[i], p));
+    E.TYPES.forEach((x) => {
+      x.name = zombie ? Z_NAMES[x.t] : STD_NAMES[x.t];
+      x.desc = zombie ? Z_DESC[x.t] : STD_DESC[x.t];
+      E.NAMES[x.t] = x.name;
+    });
+  }
+
   const GLYPH = {
     0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111',
     4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001001001001',
@@ -133,8 +205,9 @@
 
   function sprite(c, t, owner, x, y) {
     const p = PAL[owner];
-    if (FULL[t]) { rowsAt(c, FULL[t], x, y, p); return; }
-    rowsAt(c, BASE, x, y, p);
+    const full = zombie ? FULL_Z : FULL;
+    if (full[t]) { rowsAt(c, full[t], x, y, p); return; }
+    rowsAt(c, zombie ? ZBASE : BASE, x, y, p);
     PARTS[t].forEach(([dx, dy, rows]) => rowsAt(c, rows, x + dx, y + dy, p));
   }
 
@@ -153,7 +226,7 @@
       px(c, x + 5, y + 5, 22, 21, p.shade);
       px(c, x + 6, y + 6, 20, 1, p.dark); px(c, x + 6, y + 24, 20, 1, p.dark);
       px(c, x + 6, y + 6, 1, 19, p.dark); px(c, x + 25, y + 6, 1, 19, p.dark);
-      rowsAt(c, CREST, x + 12, y + 11, p);
+      rowsAt(c, zombie ? CREST_Z : CREST, x + 12, y + 11, p);
       return;
     }
     px(c, x + 4, y + 4, 24, 23, p.tint);
@@ -179,6 +252,7 @@
   function drawTile(c, r, col, tick) {
     const x = col * CELL;
     const y = r * CELL;
+    if (zombie) { zombieTile(c, r, col, tick, x, y); return; }
     if (E.isWater(r, col)) {
       px(c, x, y, CELL, CELL, '#2a6fb5');
       for (let k = 0; k < 3; k++) {
@@ -229,5 +303,65 @@
     px(c, x, y + CELL - 1, CELL, 1, 'rgba(0,0,0,.10)');
   }
 
-  window.Art = { CELL, PAL, px, sprite, drawToken, drawTile };
+  // Campo dos mortos: grama seca, ossos, lápides e um pântano tóxico no lugar da água.
+  function zombieTile(c, r, col, tick, x, y) {
+    if (E.isWater(r, col)) {
+      px(c, x, y, CELL, CELL, '#365f27');
+      for (let k = 0; k < 3; k++) {
+        const h = hash(r, col, 20 + k);
+        px(c, x + (h % 22) + 2, y + ((h >> 6) % 24) + 3, 8, 3, '#2f5422');
+      }
+      for (let k = 0; k < 6; k++) {
+        const h = hash(r, col, k);
+        const wx = ((h % 26) + tick * (k % 2 ? 1 : 2)) % 26;
+        const wy = ((h >> 5) % 28) + 2;
+        px(c, x + wx, y + wy, k % 3 ? 4 : 2, 1, k % 2 ? '#a8ff5a' : '#6fbf3a');
+      }
+      const b = hash(r, col, 77 + (tick >> 1));
+      if (b % 3 === 0) { const bx = x + (b % 24) + 4, by = y + ((b >> 6) % 22) + 5; px(c, bx, by, 2, 2, '#c8ff8a'); px(c, bx, by, 1, 1, '#ffffff'); }
+      const top = !E.isWater(r - 1, col);
+      const bot = !E.isWater(r + 1, col);
+      const lef = !E.isWater(r, col - 1);
+      const rig = !E.isWater(r, col + 1);
+      if (top) { px(c, x, y, CELL, 3, '#6b5a3a'); px(c, x, y + 3, CELL, 1, '#7fd04a'); }
+      if (lef) { px(c, x, y, 3, CELL, '#6b5a3a'); px(c, x + 3, y + (top ? 3 : 0), 1, CELL, '#7fd04a'); }
+      if (bot) { px(c, x, y + CELL - 3, CELL, 3, '#54462c'); }
+      if (rig) { px(c, x + CELL - 3, y, 3, CELL, '#54462c'); }
+      return;
+    }
+    const zone = r < 4 ? 1 : r > 5 ? 0 : 2;
+    const base = zone === 2 ? ['#5d6a43', '#58653f'] : zone === 0 ? ['#56633f', '#515e3b'] : ['#65653f', '#5f5f3b'];
+    px(c, x, y, CELL, CELL, base[(r + col) % 2]);
+    for (let k = 0; k < 5; k++) {
+      const h = hash(r, col, k);
+      const tx = x + (h % 26) + 2;
+      const ty = y + ((h >> 6) % 26) + 2;
+      px(c, tx, ty, 1, 2, '#3f4a2c'); px(c, tx + 2, ty, 1, 2, '#3f4a2c'); px(c, tx + 1, ty + 1, 1, 1, '#8a8a55');
+    }
+    for (let k = 0; k < 3; k++) {
+      const h = hash(r, col, 40 + k);
+      px(c, x + (h % 28) + 2, y + ((h >> 7) % 28) + 2, 2, 1, '#6e7a4c');
+    }
+    const f = hash(r, col, 99);
+    if (f % 5 === 0) { // osso
+      const fx = x + ((f >> 4) % 20) + 5;
+      const fy = y + ((f >> 9) % 22) + 4;
+      px(c, fx, fy, 5, 1, '#e6dfc8'); px(c, fx - 1, fy - 1, 1, 1, '#e6dfc8'); px(c, fx - 1, fy + 1, 1, 1, '#e6dfc8');
+      px(c, fx + 5, fy - 1, 1, 1, '#e6dfc8'); px(c, fx + 5, fy + 1, 1, 1, '#e6dfc8');
+    } else if (f % 11 === 3) { // lápide
+      const sx = x + ((f >> 4) % 18) + 6;
+      const sy = y + ((f >> 9) % 18) + 6;
+      px(c, sx + 1, sy - 1, 3, 1, '#8d939a'); px(c, sx, sy, 5, 6, '#8d939a'); px(c, sx + 4, sy, 1, 6, '#5f656c');
+      px(c, sx + 2, sy + 1, 1, 3, '#4b5056'); px(c, sx + 1, sy + 2, 3, 1, '#4b5056'); px(c, sx - 1, sy + 6, 7, 1, '#3a2e1c');
+    } else if (f % 13 === 6) { // mão saindo da terra
+      const hx = x + ((f >> 4) % 20) + 6;
+      const hy = y + ((f >> 9) % 18) + 8;
+      px(c, hx - 1, hy + 4, 6, 1, '#3a2e1c'); px(c, hx + 1, hy, 2, 4, '#8fb86a');
+      px(c, hx, hy - 2, 1, 2, '#8fb86a'); px(c, hx + 1, hy - 3, 1, 3, '#8fb86a'); px(c, hx + 2, hy - 3, 1, 3, '#8fb86a'); px(c, hx + 3, hy - 1, 1, 2, '#8fb86a');
+    }
+    px(c, x + CELL - 1, y, 1, CELL, 'rgba(0,0,0,.14)');
+    px(c, x, y + CELL - 1, CELL, 1, 'rgba(0,0,0,.14)');
+  }
+
+  window.Art = { CELL, PAL, px, sprite, drawToken, drawTile, setZombie, get zombie() { return zombie; } };
 })();

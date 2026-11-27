@@ -60,7 +60,21 @@
       hills: ['#2a0f0c', '#1c0a08'], ground: '#120606', castle: '#0d0404', moon: '#ffb27a',
     },
   };
+  // Tema escondido: só aparece quando a lua é clicada na abertura.
+  const ZOMBIE_THEME = {
+    name: 'Mortos-vivos',
+    css: { bg: '#0b0f0a', panel: '#1f261c', panel2: '#2a3426', panel3: '#161c14', line: '#060805',
+           wood: '#4a3a2a', 'wood-hi': '#665040', 'wood-lo': '#2f241a', gold: '#a8ff5a', 'gold-lo': '#3d6b1f',
+           text: '#e6eed8', muted: '#97a68a', btn: '#33402c', 'btn-hi': '#4a5c3f', 'btn-lo': '#20291c' },
+    pat: ['#0e140d', '#1b2418', '#2a3a24', '#6b2a27'], spark: '#a8ff5a',
+    sky: ['#0a0a0d', '#0f0c12', '#140e16', '#1b111a', '#23131c', '#2d161e', '#3a1a20', '#4a1f22', '#5a2424'],
+    hills: ['#1f1c22', '#151a12'], ground: '#0c100a', castle: '#0b0b0e', moon: '#d8383a',
+  };
   let theme = THEMES.noite;
+  let themeId = 'noite';
+  let zombie = false;
+  try { zombie = localStorage.getItem('io-zumbi') === '1'; } catch (e) { /* sem armazenamento */ }
+  A.setZombie(zombie);
 
   // Ladrilho 16x16 com losangos heráldicos, ampliado 4x como fundo da página.
   function patternURL(pat) {
@@ -81,15 +95,17 @@
 
   function applyTheme(id) {
     if (!THEMES[id]) id = 'noite';
-    theme = THEMES[id];
+    themeId = id;
+    theme = zombie ? ZOMBIE_THEME : THEMES[id];
     const root = document.documentElement;
     Object.entries(theme.css).forEach(([k, v]) => root.style.setProperty('--' + k, v));
     root.style.backgroundImage = 'url(' + patternURL(theme.pat) + ')';
     root.style.setProperty('--cur', cursorCSS(CURSORS.arrow));
     root.style.setProperty('--cur-hand', cursorCSS(CURSORS.hand));
-    document.querySelectorAll('.swatch').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === id)));
+    document.querySelectorAll('.swatch').forEach((b) => b.setAttribute('aria-pressed', String(!zombie && b.dataset.theme === id)));
     paintScene();
     paintIcons();
+    paintCrests();
     try { localStorage.setItem('io-theme', id); } catch (e) { /* sem armazenamento */ }
   }
 
@@ -102,7 +118,7 @@
       b.title = t.name;
       b.setAttribute('aria-label', 'Tema ' + t.name);
       b.innerHTML = '<i style="background:' + t.css.panel + '"></i><i style="background:' + t.css.wood + '"></i><i style="background:' + t.css.gold + '"></i>';
-      b.addEventListener('click', () => applyTheme(id));
+      b.addEventListener('click', () => { if (zombie) setZombie(false); applyTheme(id); });
       box.appendChild(b);
     });
   });
@@ -136,14 +152,27 @@
   const sky = document.getElementById('titleSky');
   const SW = 240, SH = 135;
   let skyBase = null;
+  const MOON = { x: 190, y: 24 };
+  // A lua fica sempre dentro da parte visível do céu (a imagem é cortada em telas em pé ou muito largas).
+  function placeMoon() {
+    const r = sky.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const visW = Math.min(SW, SH * r.width / r.height);
+    const visH = Math.min(SH, SW * r.height / r.width);
+    MOON.x = Math.round(Math.min(190, (SW + visW) / 2 - Math.max(16, visW * 0.2)));
+    MOON.y = Math.round(Math.max(24, (SH - visH) / 2 + 16));
+  }
   function paintScene() {
     if (!sky) return;
+    placeMoon();
     skyBase = document.createElement('canvas'); skyBase.width = SW; skyBase.height = SH;
     const g = skyBase.getContext('2d');
     const B = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
     theme.sky.forEach((col, i) => B(0, i * 10, SW, i === 8 ? SH : 10, col));
-    for (let y = -7; y <= 7; y++) { const w = Math.round(Math.sqrt(49 - y * y)); B(190 - w, 24 + y, w * 2, 1, theme.moon); }
-    B(192, 20, 2, 2, 'rgba(0,0,0,.12)'); B(186, 26, 3, 2, 'rgba(0,0,0,.12)');
+    const mx = MOON.x, my = MOON.y;
+    if (zombie) for (let y = -10; y <= 10; y++) { const w = Math.round(Math.sqrt(100 - y * y)); B(mx - w, my + y, w * 2, 1, 'rgba(216,56,58,.12)'); }
+    for (let y = -7; y <= 7; y++) { const w = Math.round(Math.sqrt(49 - y * y)); B(mx - w, my + y, w * 2, 1, theme.moon); }
+    B(mx + 2, my - 4, 2, 2, 'rgba(0,0,0,.12)'); B(mx - 4, my + 2, 3, 2, 'rgba(0,0,0,.12)');
     for (let x = 0; x < SW; x++) {
       const h1 = 88 + Math.round(Math.sin(x * 0.045) * 7 + Math.sin(x * 0.13 + 2) * 3);
       B(x, h1, 1, SH - h1, theme.hills[0]);
@@ -160,13 +189,28 @@
       });
       B(x0 + 16, 58, 1, 10, col);
       B(x0 + 17, 58, 6, 4, banner);
-      [[x0 - 3, 84], [x0 + 33, 84], [x0 + 15, 78], [x0 + 6, 96], [x0 + 24, 96]].forEach(([x, y]) => B(x, y, 2, 3, '#f6c74499'));
+      [[x0 - 3, 84], [x0 + 33, 84], [x0 + 15, 78], [x0 + 6, 96], [x0 + 24, 96]].forEach(([x, y]) => B(x, y, 2, 3, zombie ? '#a8ff5a88' : '#f6c74499'));
       B(x0 + 14, 104, 6, 12, 'rgba(0,0,0,.5)');
     }
     castle(20, '#2f5fd0');
     castle(SW - 54, '#c23b3b');
     B(0, 116, SW, SH - 116, theme.ground);
+    if (zombie) graveyard(B);
     drawSky();
+  }
+  function graveyard(B) {
+    const R = rng(21);
+    for (let i = 0; i < 14; i++) { // lápides
+      const x = 70 + ((R() * 100) | 0), y = 112 + ((R() * 14) | 0), tall = R() < 0.5;
+      const h = tall ? 8 : 6;
+      B(x + 1, y - h - 1, 4, 1, '#3a3d44'); B(x, y - h, 6, h, '#3a3d44'); B(x + 5, y - h, 1, h, '#26282d');
+      if (tall) { B(x + 2, y - h + 1, 2, 4, '#26282d'); B(x + 1, y - h + 2, 4, 1, '#26282d'); }
+    }
+    [[54, 122], [186, 124], [120, 128]].forEach(([x, y]) => { // mãos saindo da terra
+      B(x - 2, y + 4, 8, 1, '#2a2018');
+      B(x + 1, y, 3, 4, '#5d8645'); B(x, y - 3, 1, 3, '#5d8645'); B(x + 1, y - 4, 1, 4, '#5d8645'); B(x + 2, y - 4, 1, 4, '#5d8645'); B(x + 3, y - 3, 1, 3, '#5d8645'); B(x + 4, y - 1, 1, 2, '#5d8645');
+    });
+    for (let i = 0; i < 30; i++) B((R() * SW) | 0, 110 + ((R() * 6) | 0), 6 + ((R() * 10) | 0), 1, 'rgba(168,255,90,.08)');
   }
   const R2 = rng(11);
   const stars = [];
@@ -178,7 +222,7 @@
     c.drawImage(skyBase, 0, 0);
     stars.forEach((s) => {
       const on = (skyTick + s.ph) % 8;
-      c.fillStyle = on === 0 ? '#ffffff' : on < 4 ? '#b9aed6' : '#6c6290';
+      c.fillStyle = zombie ? (on === 0 ? '#d8c8c8' : on < 4 ? '#6d5a6a' : '#2e2430') : on === 0 ? '#ffffff' : on < 4 ? '#b9aed6' : '#6c6290';
       c.fillRect(s.x, s.y, 1, 1);
       if (s.big && on === 0) { c.fillStyle = '#e6def7'; c.fillRect(s.x - 1, s.y, 3, 1); c.fillRect(s.x, s.y - 1, 1, 3); }
     });
@@ -186,13 +230,69 @@
   if (sky) {
     sky.width = SW; sky.height = SH;
     setInterval(() => { skyTick++; drawSky(); }, 400);
+    let moonWas = '';
+    window.addEventListener('resize', () => {
+      const before = MOON.x + ',' + MOON.y;
+      placeMoon();
+      const now = MOON.x + ',' + MOON.y;
+      if (now !== before && now !== moonWas) { moonWas = now; paintScene(); }
+    });
   }
 
   // ---------- brasões ----------
-  document.querySelectorAll('canvas[data-crest]').forEach((cv) => {
-    cv.width = 32; cv.height = 32;
-    A.drawToken(cv.getContext('2d'), 0, 0, 0, +cv.dataset.crest, true, false);
-  });
+  function paintCrests() {
+    document.querySelectorAll('canvas[data-crest]').forEach((cv) => {
+      cv.width = 32; cv.height = 32;
+      A.drawToken(cv.getContext('2d'), 0, 0, 0, +cv.dataset.crest, true, false);
+    });
+  }
+
+  // ---------- a lua da abertura ----------
+  function setZombie(on) {
+    zombie = on;
+    A.setZombie(on);
+    try { localStorage.setItem('io-zumbi', on ? '1' : '0'); } catch (e) { /* sem armazenamento */ }
+    const rib = document.getElementById('ribbon');
+    if (rib) rib.textContent = on ? 'A noite dos mortos-vivos' : 'Estratégia de peças secretas';
+    applyTheme(themeId);
+    window.dispatchEvent(new Event('io-art'));
+  }
+  function onMoon(e) {
+    if (!sky) return false;
+    const r = sky.getBoundingClientRect();
+    const k = Math.max(r.width / SW, r.height / SH);
+    const x = (e.clientX - r.left - (r.width - SW * k) / 2) / k;
+    const y = (e.clientY - r.top - (r.height - SH * k) / 2) / k;
+    return Math.hypot(x - MOON.x, y - MOON.y) <= 10;
+  }
+  const titleEl = document.getElementById('titleScreen');
+  if (titleEl && sky) {
+    const free = (e) => e.target === titleEl || e.target === sky;
+    titleEl.addEventListener('pointermove', (e) => { titleEl.style.cursor = free(e) && onMoon(e) ? 'var(--cur-hand), pointer' : ''; });
+    titleEl.addEventListener('click', (e) => {
+      if (!free(e) || !onMoon(e)) return;
+      const on = !zombie;
+      titleEl.classList.remove('quake'); void titleEl.offsetWidth; titleEl.classList.add('quake');
+      groan(on);
+      setZombie(on);
+    });
+  }
+  let gctx = null;
+  function groan(on) {
+    try {
+      gctx = gctx || new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = gctx.currentTime;
+      [[on ? 140 : 300, on ? 55 : 600, 'sawtooth'], [on ? 95 : 450, on ? 40 : 900, 'triangle']].forEach(([f0, f1, type], i) => {
+        const o = gctx.createOscillator(), g = gctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f0, t0 + i * 0.08);
+        o.frequency.exponentialRampToValueAtTime(f1, t0 + 0.9);
+        g.gain.setValueAtTime(0.06, t0 + i * 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 1);
+        o.connect(g); g.connect(gctx.destination); o.start(t0 + i * 0.08); o.stop(t0 + 1);
+      });
+    } catch (e) { /* sem áudio */ }
+  }
 
   // ---------- ícones dos botões ----------
   const ICONS = {
@@ -304,5 +404,6 @@
 
   let saved = 'noite';
   try { saved = localStorage.getItem('io-theme') || 'noite'; } catch (e) { /* sem armazenamento */ }
+  if (zombie) { const rib = document.getElementById('ribbon'); if (rib) rib.textContent = 'A noite dos mortos-vivos'; }
   applyTheme(saved);
 })();

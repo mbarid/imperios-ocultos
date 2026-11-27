@@ -21,6 +21,9 @@ PORT = int(os.environ.get("PORT", "8000"))
 POLL_SECONDS = 20          # quanto tempo um pedido de estado espera por novidade
 OFFLINE_AFTER = 30         # segundos sem contato para considerar o jogador desconectado
 ROOM_TTL = 3 * 3600        # salas paradas há mais tempo que isso são apagadas
+TURN_SECONDS = 30          # tempo por jogada quando a sala usa relógio
+GRACE_MOVE = 1.0           # folga para a animação de um lance simples
+GRACE_DUEL = 5.0           # folga para a animação de um duelo
 CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 # ---------------------------------------------------------------- regras (espelho do engine.js)
@@ -196,8 +199,11 @@ def touch(room):
 
 def find_seat(room, token):
     for s, p in enumerate(room["players"]):
-        if p and p["token"] == token and not p["left"]:
-            return s
+        if p and p["token"] == token:
+            if not p["left"]:
+                return s
+            if p.get("replaced"):
+                raise ApiError("Você saiu e o rival seguiu a partida contra o bot.", 403)
     raise ApiError("Você não está nesta sala.", 403)
 
 
@@ -216,6 +222,15 @@ def tr(i, seat):
 def rel(o, seat):
     """Dono relativo: 0 = você, 1 = rival."""
     return o if seat == 0 else 1 - o
+
+
+def is_online(p, now):
+    return bool(p) and not p["left"] and now - p["seen"] < OFFLINE_AFTER
+
+
+def start_clock(room, grace):
+    g = room["game"]
+    g["deadline"] = time.time() + TURN_SECONDS + grace if room["timer"] and g["phase"] == "play" else None
 
 
 def view(room, seat):
@@ -247,6 +262,11 @@ def view(room, seat):
               "defender": dict(e["defender"], o=rel(e["defender"]["o"], seat)) if e["defender"] else None,
               "noMoves": e.get("noMoves", False)}
     last = g["last"]
+    clock = None
+    paused = False
+    if room["timer"] and g["phase"] == "play" and g.get("deadline"):
+        paused = not all(is_online(p, now) for p in room["players"])
+        clock = TURN_SECONDS if paused else max(0.0, min(TURN_SECONDS, g["deadline"] - now))
     return {
         "room": room["code"], "seat": seat, "version": room["version"], "rehide": room["rehide"],
         "phase": g["phase"],
@@ -258,10 +278,13 @@ def view(room, seat):
         "hist": [[{"id": m["id"], "from": tr(m["from"], seat), "to": tr(m["to"], seat)} for m in g["hist"][seat]], []],
         "last": {"from": tr(last["from"], seat), "to": tr(last["to"], seat)} if last else None,
         "ev": ev,
+        "timer": room["timer"], "clock": clock, "paused": paused,
+        "timeouts": room["timeouts"],
+        "timeoutBy": None if room["timeout_by"] is None else rel(room["timeout_by"], seat),
         "me": {"name": me["name"], "ready": me["ready"], "rematch": me["rematch"]},
         "foe": None if not foe else {
             "name": foe["name"], "ready": foe["ready"], "rematch": foe["rematch"], "left": foe["left"],
-            "online": (not foe["left"]) and now - foe["seen"] < OFFLINE_AFTER},
+            "online": is_online(foe, now)},
     }
 
 
@@ -269,6 +292,7 @@ def reset_match(room):
     room["game"] = new_game()
     room["ev"] = None
     room["first"] = None
+    room["timeout_by"] = None
     for p in room["players"]:
         if p:
             p["ready"] = False
@@ -278,10 +302,11 @@ def reset_match(room):
 # ---------------------------------------------------------------- ações da API
 def api_create(data):
     rehide_mode = data.get("rehide") if data.get("rehide") in ("off", "now", "round") else "off"
+    timer = TURN_SECONDS if str(data.get("timer")) == str(TURN_SECONDS) else 0
     code = new_code()
     player = make_player(data.get("name"))
     room = {"code": code, "players": [player, None], "version": 1, "updated": time.time(),
-            "rehide": rehide_mode, "ev": None, "ev_seq": 0, "first": None, "game": new_game()}
+            "rehide": rehide_mode, "timer": timer, "timeouts": 0, "timeout_by": None, "ev": None, "ev_seq": 0, "first": None, "game": new_game()}
     ROOMS[code] = room
     return {"room": code, "token": player["token"], "view": view(room, 0)}
 
@@ -329,6 +354,7 @@ def api_ready(data, room, seat):
         g["phase"] = "play"
         room["first"] = random.randint(0, 1)
         g["turn"] = room["first"]
+        start_clock(room, GRACE_MOVE * 2)
     touch(room)
 
 
@@ -348,6 +374,7 @@ def api_move(data, room, seat):
     room["ev_seq"] += 1
     if g["phase"] == "play":
         rehide(g, room["rehide"])
+    start_clock(room, GRACE_DUEL if room["ev"]["defender"] else GRACE_MOVE)
     touch(room)
 
 
@@ -365,7 +392,42 @@ def api_leave(data, room, seat):
     touch(room)
 
 
-ROOM_ACTIONS = {"ready": api_ready, "move": api_move, "rematch": api_rematch, "leave": api_leave}
+def api_away(data, room, seat):
+    """A aba foi fechada (ou recarregada): avisa o rival na hora, sem esperar o tempo de desconexão."""
+    room["players"][seat]["seen"] = time.time() - OFFLINE_AFTER
+    touch(room)
+
+
+def api_takeover(data, room, seat):
+    """O rival saiu: este jogador segue a partida contra o bot no próprio navegador.
+    Só aqui o tabuleiro inteiro é enviado; a sala é encerrada para os dois."""
+    g = room["game"]
+    foe = room["players"][1 - seat]
+    if g["phase"] != "play":
+        raise ApiError("A partida não está em andamento.")
+    if is_online(foe, time.time()):
+        raise ApiError("O rival voltou para a partida.", 409)
+    board = [None] * (SIZE * SIZE)
+    for j in range(SIZE * SIZE):
+        p = g["board"][tr(j, seat)]
+        if p:
+            board[j] = {"o": rel(p["o"], seat), "t": p["t"], "revealed": p["revealed"], "moved": p["moved"], "id": p["id"]}
+    hist = [[{"id": m["id"], "from": tr(m["from"], seat), "to": tr(m["to"], seat)} for m in g["hist"][o]] for o in (seat, 1 - seat)]
+    last = g["last"]
+    game = {"board": board, "turn": rel(g["turn"], seat), "phase": "play", "winner": None,
+            "captured": [g["captured"][seat], g["captured"][1 - seat]], "hist": hist,
+            "last": {"from": tr(last["from"], seat), "to": tr(last["to"], seat)} if last else None}
+    if foe:
+        foe["left"] = True
+        foe["replaced"] = True
+    room["players"][seat]["left"] = True
+    g["deadline"] = None
+    touch(room)
+    return game
+
+
+ROOM_ACTIONS = {"ready": api_ready, "move": api_move, "rematch": api_rematch, "leave": api_leave,
+                "away": api_away, "takeover": api_takeover}
 
 
 def cleanup_loop():
@@ -382,7 +444,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "ImperiosOcultos/1.0"
 
     def log_message(self, fmt, *args):  # registros curtos
-        if "/api/state" not in (args[0] if args else ""):
+        if "/api/state" not in (str(args[0]) if args else ""):
             super().log_message(fmt, *args)
 
     def send_json(self, obj, status=200):
@@ -422,7 +484,9 @@ class Handler(BaseHTTPRequestHandler):
                     room = get_room(data.get("room"))
                     seat = find_seat(room, data.get("token"))
                     room["players"][seat]["seen"] = time.time()
-                    ROOM_ACTIONS[action](data, room, seat)
+                    out = ROOM_ACTIONS[action](data, room, seat)
+                    if action == "takeover":
+                        return self.send_json({"game": out})
                     return self.send_json({"view": view(room, seat)})
             return self.send_json({"error": "Não encontrado."}, 404)
         except ApiError as e:
@@ -475,6 +539,37 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def pass_turn(room):
+    """Tempo esgotado: a vez passa para o rival sem lance."""
+    g = room["game"]
+    loser = g["turn"]
+    g["turn"] = 1 - loser
+    room["timeouts"] += 1
+    room["timeout_by"] = loser
+    if not has_moves(g, g["turn"]):
+        g["phase"] = "over"
+        g["winner"] = loser if has_moves(g, loser) else None
+    else:
+        rehide(g, room["rehide"])
+    start_clock(room, GRACE_MOVE)
+    touch(room)
+
+
+def clock_loop():
+    while True:
+        time.sleep(0.25)
+        with LOCK:
+            now = time.time()
+            for room in ROOMS.values():
+                g = room["game"]
+                if not room["timer"] or g["phase"] != "play" or not g.get("deadline"):
+                    continue
+                if not all(is_online(p, now) for p in room["players"]):
+                    g["deadline"] = now + TURN_SECONDS  # pausado enquanto alguém está fora
+                elif now >= g["deadline"]:
+                    pass_turn(room)
+
+
 def watch_presence():
     """Acorda as esperas de tempos em tempos para avisar quem ficou desconectado."""
     while True:
@@ -492,6 +587,7 @@ if __name__ == "__main__":
     mimetypes.add_type("application/javascript", ".js")
     threading.Thread(target=cleanup_loop, daemon=True).start()
     threading.Thread(target=watch_presence, daemon=True).start()
+    threading.Thread(target=clock_loop, daemon=True).start()
     httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     httpd.daemon_threads = True
     print("Impérios Ocultos rodando em http://localhost:%d" % PORT, flush=True)
