@@ -134,7 +134,7 @@
     const att = mk(ev.attacker, true);
     const def = mk(ev.defender, false);
     if (res === 'win' || res === 'flag') { att.win = true; def.lose = true; }
-    else if (res === 'lose') { att.lose = true; def.win = true; }
+    else if (res === 'lose' && !boom) { att.lose = true; def.win = true; }
     else { att.lose = true; def.lose = true; }
 
     const hidden = att.hidden || def.hidden;
@@ -173,7 +173,7 @@
       a.angle = a.movable ? -a.dir * Math.PI / 2 : 0;
       const cos = Math.round(Math.cos(a.angle)), sin = Math.round(Math.sin(a.angle));
       const pivY = FOOT - 8 * Math.abs(sin);
-      const src = boom && a.isAtt ? a.spr.burnt : a.spr.grey;
+      const src = boom ? a.spr.burnt : a.spr.grey;
       const d = src.getContext('2d').getImageData(0, 0, 16, 19).data;
       a.motes = [];
       for (let sy = 0; sy < 19; sy++) for (let sx = 0; sx < 16; sx++) {
@@ -230,7 +230,7 @@
         c.save();
         c.translate(a.pivX, FOOT - 8 * Math.abs(Math.sin(ang)));
         c.rotate(ang);
-        c.drawImage(sc.boom && a.isAtt ? a.spr.burnt : a.spr.grey, -8, -19);
+        c.drawImage(sc.boom ? a.spr.burnt : a.spr.grey, -8, -19);
         c.restore();
         return;
       }
@@ -253,7 +253,7 @@
     if (veiled) s = a.spr.shadow;
     else if (a.hidden && t < T.reveal + 0.13) s = a.spr.white;
     else if (t >= T.hit && t < T.hit + 0.07) s = a.spr.white;
-    else if (sc.boom && a.isAtt && t >= T.hit) s = f % 3 === 0 ? a.spr.white : a.spr.burnt;
+    else if (sc.boom && t >= T.hit) s = f % 3 === 0 ? a.spr.white : a.spr.burnt;
     else if (a.lose && t >= T.blink) s = f % 2 ? a.spr.white : a.spr.base;
     let dy = 0;
     if (a.movable) {
@@ -377,7 +377,7 @@
     if (ev.result === 'flag') return As + ' capturou o Estandarte!';
     if (ev.result === 'tie') return As + ' e ' + Ds + ' caíram juntos.';
     if (ev.result === 'win') return d.t === E.BOMB ? As + ' desarmou ' + Ds + '.' : As + ' derrotou ' + Ds + '.';
-    return d.t === E.BOMB ? As + ' explodiu em ' + Ds + '.' : As + ' perdeu para ' + Ds + '.';
+    return d.t === E.BOMB ? As + ' e ' + (d.o === 1 ? 'o Paiol rival' : 'seu Paiol') + ' explodiram juntos.' : As + ' perdeu para ' + Ds + '.';
   }
 
   function hud(h, sc, t, text) {

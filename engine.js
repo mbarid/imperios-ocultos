@@ -18,7 +18,7 @@
     { t: 3, name: 'Sapador', count: 5, desc: 'Única peça que desarma um Paiol.' },
     { t: 2, name: 'Batedor', count: 8, desc: 'Anda quantas casas livres quiser em linha reta.' },
     { t: 1, name: 'Emissário', count: 1, desc: 'Derrota o Imperador se atacar primeiro. Perde para todo o resto.' },
-    { t: BOMB, name: 'Paiol', count: 6, desc: 'Não se move. Destrói quem o atacar, exceto o Sapador.' },
+    { t: BOMB, name: 'Paiol', count: 6, desc: 'Não se move. Explode quem o atacar e sai do jogo junto; só o Sapador o desarma.' },
     { t: FLAG, name: 'Estandarte', count: 1, desc: 'Não se move. Quem capturar o do rival vence.' },
   ];
   const COUNTS = {};
@@ -178,6 +178,7 @@
         s.captured[d.o].push(d.t);
       } else if (res === 'lose') {
         s.captured[a.o].push(a.t);
+        if (d.t === BOMB) { s.board[to] = null; s.captured[d.o].push(d.t); } // o Paiol explode e sai do jogo
       } else {
         s.board[to] = null;
         s.captured[a.o].push(a.t);

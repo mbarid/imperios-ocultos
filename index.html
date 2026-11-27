@@ -147,6 +147,13 @@
   html, body { cursor: var(--cur), auto; }
   button, select, summary, .brand, .overlay, .army .rk, .army .ct, .tok, #board { cursor: var(--cur-hand), pointer; }
 
+  /* botão discreto de versão */
+  button.ver { background: none; border: 0; box-shadow: none; padding: 4px 6px; font-size: 7px; color: var(--muted); opacity: .7; align-self: center; }
+  button.ver:hover { opacity: 1; color: var(--gold); filter: none; }
+  .ver-title { position: absolute; bottom: 10px; right: 12px; }
+  .vlog h3 { margin: 4px 0 8px; font-size: 9px; color: var(--text); display: flex; justify-content: space-between; gap: 10px; }
+  .vlog h3 span { color: var(--muted); font-size: 7px; }
+
   /* ---------- pop-ups ---------- */
   .pop { margin: auto; padding: 16px 18px; color: var(--text); background: var(--panel); border: 4px solid var(--line);
          box-shadow: inset 0 3px 0 var(--panel2), 0 0 0 3px var(--wood), 0 0 0 6px var(--line), 8px 10px 0 rgba(0,0,0,.45);
@@ -239,6 +246,7 @@
     <canvas data-crest="1" aria-hidden="true"></canvas>
   </button>
   <div class="tools">
+    <button class="ver" popovertarget="popLog" title="Novidades desta versão">v1.1</button>
     <button class="icon" popovertarget="popHelp" title="Como jogar" aria-label="Como jogar"><canvas data-icon="help"></canvas></button>
     <button class="icon" popovertarget="popSettings" title="Ajustes" aria-label="Ajustes"><canvas data-icon="gear"></canvas></button>
   </div>
@@ -324,6 +332,7 @@
     <span class="lbl">Tema</span>
     <div class="swatches"></div>
   </div>
+  <button class="ver ver-title" popovertarget="popLog">v1.1 · novidades</button>
 </section>
 
 <div class="pop" id="popSettings" popover>
@@ -349,6 +358,25 @@
   <button class="close" popovertarget="popSettings" popovertargetaction="hide">Fechar</button>
 </div>
 
+<div class="pop" id="popLog" popover>
+  <h2>Novidades</h2>
+  <div class="vlog">
+    <h3>Versão 1.1 <span>27/11/2026</span></h3>
+    <ul>
+      <li>Paiol agora sai do jogo quando explode: ele e a peça que o atacou são removidos.</li>
+      <li>Botão de novidades com o histórico de versões.</li>
+    </ul>
+    <h3>Versão 1.0</h3>
+    <ul>
+      <li>Jogo contra o bot: batalha rápida ou montagem manual arrastando as peças.</li>
+      <li>Animações de duelo em pixel art e peças deslizando com tremidinha.</li>
+      <li>Tela de abertura, 5 temas de cor, menus e cursor no estilo do jogo.</li>
+      <li>Opção de as peças reveladas voltarem a se esconder.</li>
+    </ul>
+  </div>
+  <button class="close" popovertarget="popLog" popovertargetaction="hide">Fechar</button>
+</div>
+
 <div class="pop" id="popHelp" popover>
   <h2>Como jogar</h2>
   <ul>
@@ -357,7 +385,8 @@
     <li>Cada turno move uma peça uma casa (frente, trás ou lados). Água não pode ser atravessada.</li>
     <li>Mover para cima de uma peça rival inicia um duelo: a patente maior vence; empate elimina as duas.</li>
     <li>Batedor (2) corre em linha reta. Sapador (3) desarma Paiol. Emissário (1) derrota o Imperador (10) se atacar primeiro.</li>
-    <li>Paiol e Estandarte não se movem. Vence quem capturar o Estandarte rival ou deixar o rival sem jogadas.</li>
+    <li>Paiol e Estandarte não se movem. Quando um Paiol explode, ele também sai do jogo junto com a peça que o atacou.</li>
+    <li>Vence quem capturar o Estandarte rival ou deixar o rival sem jogadas.</li>
     <li>Nos Ajustes, "Peças reveladas" pode fazer as peças voltarem a ficar ocultas depois de um duelo (vale para os dois lados: o NPC também esquece as suas).</li>
     <li>Em Exércitos, passe o mouse sobre um número para ver o nome da peça.</li>
   </ul>
