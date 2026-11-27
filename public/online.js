@@ -158,8 +158,14 @@
   $('lobbyCancel').addEventListener('click', () => { window.Net.leave(); closeLobby(); });
   $('btnCopy').addEventListener('click', async () => {
     const link = location.origin + location.pathname + '?sala=' + (session ? session.room : '');
-    try { await navigator.clipboard.writeText(link); $('btnCopy').textContent = 'Link copiado!'; }
-    catch (e) { $('btnCopy').textContent = link; }
+    const msg = 'Venha jogar Impérios Ocultos comigo: ' + link;
+    // No celular abre o compartilhar do sistema (WhatsApp etc.); no computador copia a mensagem.
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ text: msg }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(msg); $('btnCopy').textContent = 'Convite copiado!'; }
+    catch (e) { $('btnCopy').textContent = msg; }
     setTimeout(() => { $('btnCopy').textContent = 'Copiar link do convite'; }, 2200);
   });
 
