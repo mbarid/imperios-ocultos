@@ -2,6 +2,8 @@
 
 Jogo de estratégia de peças secretas em pixel art: capture o Estandarte rival.
 
+**Jogar agora:** https://imperios-ocultos.onrender.com
+
 - **Contra o bot:** batalha rápida (exército montado ao acaso) ou montagem manual arrastando as peças.
 - **2 jogadores online:** um cria a sala e recebe um código de 4 letras; o outro entra com o código ou pelo link de convite.
 - Animações de duelo, 5 temas de cor, cursor e menus no estilo do jogo, e a opção de as peças reveladas voltarem a se esconder.
