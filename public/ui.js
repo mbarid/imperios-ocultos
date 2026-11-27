@@ -48,6 +48,7 @@
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const foeName = () => esc((online && online.view && online.view.foe && online.view.foe.name) || 'Rival');
   const locked = () => !!(online && online.view && online.view.me.ready);
+  const REHIDE_TXT = { off: 'ficam visíveis', now: 'ocultam após o duelo', round: 'ocultam após 1 rodada' };
 
   function draw() {
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) drawTile(ctx, r, c, tick);
@@ -328,7 +329,7 @@
     if (setup) { updateSetup(); return; }
     $('trayBox').hidden = true;
     $('armyBox').hidden = false;
-    $('sideHint').textContent = online ? 'Sala ' + online.view.room + ' · você joga contra ' + (online.view.foe ? online.view.foe.name : 'o rival') + '.' : '';
+    $('sideHint').textContent = online ? 'Sala ' + online.view.room + ' · você joga contra ' + (online.view.foe ? online.view.foe.name : 'o rival') + '. Peças reveladas ' + REHIDE_TXT[online.view.rehide] + '.' : '';
     $('btnNew').textContent = online ? 'Sair da sala' : 'Novo jogo';
     if (online) {
       const f = online.view.foe;
@@ -565,7 +566,7 @@
         sel = null; targets = []; pick = null; busy = false; logLines = [];
         $('log').innerHTML = '';
         $('end').classList.remove('on');
-        log('Sala ' + v.room + ': você contra ' + foeName() + '.');
+        log('Sala ' + v.room + ': você contra ' + foeName() + '. Regra: peças reveladas ' + REHIDE_TXT[v.rehide] + '.');
       }
       for (let i = 0; i < N * N; i++) {
         const row = (i / N) | 0;

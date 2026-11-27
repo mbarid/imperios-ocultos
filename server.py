@@ -124,6 +124,9 @@ def apply_move(g, frm, to):
             g["captured"][d["o"]].append(d["t"])
         elif res == "lose":
             g["captured"][a["o"]].append(a["t"])
+            if d["t"] == BOMB:  # o Paiol explode e sai do jogo junto
+                g["board"][to] = None
+                g["captured"][d["o"]].append(d["t"])
         else:
             g["board"][to] = None
             g["captured"][a["o"]].append(a["t"])

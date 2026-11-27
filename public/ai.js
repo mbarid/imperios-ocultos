@@ -63,7 +63,7 @@
     function outcome(a, t) {
       const r = E.duel(a, t);
       if (r === 'flag' || r === 'win') return val(t, foe);
-      if (r === 'lose') return -val(a, me);
+      if (r === 'lose') return t === E.BOMB ? val(t, foe) - val(a, me) : -val(a, me); // o Paiol sai junto
       return val(t, foe) - val(a, me);
     }
 

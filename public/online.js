@@ -84,6 +84,8 @@
     $('lobbyErr').textContent = '';
     $('lobbyTitle').textContent = mode === 'create' ? 'Criar sala' : 'Entrar numa sala';
     $('codeField').hidden = mode === 'create';
+    $('rehideField').hidden = mode !== 'create';
+    if (mode === 'create') { $('inRehide').value = $('rehide').value; $('inRehide').dispatchEvent(new Event('change')); }
     $('lobbyGo').textContent = mode === 'create' ? 'Criar sala' : 'Entrar';
     $('lobbyGo').disabled = false;
     try { $('inName').value = localStorage.getItem('io-name') || ''; } catch (e) { /* sem armazenamento */ }
@@ -104,7 +106,7 @@
     $('lobbyGo').disabled = true;
     try {
       const data = lobbyMode === 'create'
-        ? await api('/api/create', { name, rehide: $('rehide').value })
+        ? await api('/api/create', { name, rehide: $('inRehide').value })
         : await api('/api/join', { name, room: $('inCode').value.trim().toUpperCase() });
       $('lobbyForm').hidden = true;
       $('lobbyWait').hidden = false;
