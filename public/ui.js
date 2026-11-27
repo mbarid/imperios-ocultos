@@ -43,6 +43,11 @@
   let pick = null;       // tipo escolhido na bandeja (toque/clique)
   let suppressClick = false;
   let ply = 0;           // lances jogados (para ocultar de novo após uma rodada)
+  let online = null;     // partida online: { view, seq }
+  let queue = Promise.resolve();
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const foeName = () => esc((online && online.view && online.view.foe && online.view.foe.name) || 'Rival');
+  const locked = () => !!(online && online.view && online.view.me.ready);
 
   function draw() {
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) drawTile(ctx, r, c, tick);
@@ -198,6 +203,7 @@
       b.addEventListener('pointerdown', (e) => startDrag(e, { t: x.t, from: null }));
       b.addEventListener('click', () => {
         if (suppressClick) { suppressClick = false; return; }
+        if (locked()) return;
         pick = pick === x.t ? null : x.t; sel = null; sfx.pick(); updateSetup();
       });
       tray.appendChild(b);
@@ -225,12 +231,22 @@
       b.classList.toggle('pick', pick === +b.dataset.t && n > 0);
     });
     if (pick !== null && left[pick] === 0) pick = null;
-    $('btnStart').disabled = miss > 0;
+    const ol = online && online.view;
+    const foeHere = !!(ol && ol.foe && !ol.foe.left);
+    $('btnStart').textContent = ol ? 'Pronto!' : 'Começar';
+    $('btnStart').disabled = miss > 0 || !!(ol && (ol.me.ready || !foeHere));
     $('btnShuffle').textContent = miss > 0 && miss < 40 ? 'Completar' : 'Aleatório';
-    $('btnClear').disabled = miss === 40;
+    $('btnShuffle').disabled = locked();
+    $('btnClear').disabled = miss === 40 || locked();
     $('trayBox').hidden = miss === 0;
     $('armyBox').hidden = miss > 0;
-    if (miss > 0) {
+    if (ol && ol.me.ready) {
+      setStatus('<b>Pronto!</b>Aguardando ' + foeName() + ' terminar a montagem...', 'foe');
+      $('sideHint').textContent = 'Seu exército foi enviado. A batalha começa quando os dois estiverem prontos; quem começa é sorteado.';
+    } else if (ol && miss === 0) {
+      setStatus('<b>Preparação.</b>Organize as peças e clique em Pronto. ' + foeName() + (ol.foe && ol.foe.ready ? ' já está pronto!' : ' está montando o exército.'), 'setup');
+      $('sideHint').textContent = 'Dica: arraste uma peça para cima de outra para trocar as duas. Clique em duas peças também funciona.';
+    } else if (miss > 0) {
       setStatus('<b>Montagem · faltam ' + miss + '</b>Arraste as peças da bandeja para as 4 fileiras de baixo.', 'setup');
       $('sideHint').textContent = 'Dica: toque numa peça da bandeja e depois numa casa vazia. Arraste uma peça do campo para fora para devolvê-la.';
     } else {
@@ -249,7 +265,7 @@
     return E.inside(r, c) ? r * N + c : null;
   }
   function startDrag(e, info) {
-    if (S.phase !== 'setup' || busy) return;
+    if (S.phase !== 'setup' || busy || locked()) return;
     if (e.button !== undefined && e.button !== 0) return;
     drag = { t: info.t, from: info.from, x0: e.clientX, y0: e.clientY, active: false, over: null };
   }
@@ -312,7 +328,18 @@
     if (setup) { updateSetup(); return; }
     $('trayBox').hidden = true;
     $('armyBox').hidden = false;
-    $('sideHint').textContent = '';
+    $('sideHint').textContent = online ? 'Sala ' + online.view.room + ' · você joga contra ' + (online.view.foe ? online.view.foe.name : 'o rival') + '.' : '';
+    $('btnNew').textContent = online ? 'Sair da sala' : 'Novo jogo';
+    if (online) {
+      const f = online.view.foe;
+      if (f && f.left) setStatus('<b>' + foeName() + ' saiu da sala.</b>Volte ao menu para jogar de novo.', 'over');
+      else if (S.phase === 'play' && !busy) {
+        const off = f && !f.online ? ' (o rival está desconectado)' : '';
+        if (S.turn === 0) setStatus('<b>Sua vez.</b>Escolha uma peça azul e depois o destino.' + off, 'you');
+        else setStatus('<b>Vez de ' + foeName() + '.</b>Aguardando o lance do rival...' + off, 'foe');
+      }
+      return;
+    }
     if (S.phase === 'play' && !busy) setStatus('<b>Sua vez.</b>Escolha uma peça azul e depois o destino.', 'you');
   }
 
@@ -360,7 +387,7 @@
     const ev = E.applyMove(S, from, to);
     thud(!!ev.defender);
     await showEvent(ev);
-    if (S.phase === 'play') { rehide(); draw(); }
+    if (S.phase === 'play' && !online) { rehide(); draw(); }
   }
 
   function showDuel(ev) {
@@ -405,13 +432,26 @@
     if (ev && ev.result === 'flag') why = won ? 'Você capturou o Estandarte rival.' : 'O rival capturou o seu Estandarte.';
     else why = S.winner === null ? 'Ninguém consegue mais se mover.' : won ? 'O rival ficou sem jogadas.' : 'Você ficou sem jogadas.';
     $('endText').textContent = why;
+    $('btnAgain').hidden = false;
+    $('btnAgain').disabled = false;
+    $('btnAgain').textContent = online ? 'Revanche' : 'Jogar de novo';
     setStatus('<b>Fim de jogo.</b>' + why, 'over');
     log(why);
     $('end').classList.add('on');
     if (won) sfx.victory(); else sfx.defeat();
   }
 
+  async function onlineMove(from, to) {
+    busy = true;
+    sel = null; targets = [];
+    draw();
+    setStatus('<b>Seu lance.</b>Enviando...', 'you');
+    try { await window.Net.move(from, to); }
+    catch (e) { busy = false; setStatus('<b>Lance não aceito.</b>' + esc(e.message), 'you'); }
+  }
+
   async function humanMove(from, to) {
+    if (online) return onlineMove(from, to);
     busy = true;
     sel = null; targets = [];
     setStatus('<b>Seu lance.</b>Avançando...', 'you');
@@ -433,6 +473,7 @@
     const p = S.board[i];
 
     if (S.phase === 'setup') {
+      if (locked()) return;
       if (pick !== null && isHome(i)) { placePiece(i, pick); sfx.place(); updateSetup(); return; }
       if (sel !== null && isHome(i) && sel !== i) { E.swapCells(S, sel, i); sel = null; sfx.place(); updateSetup(); return; }
       sel = p && p.o === 0 && sel !== i ? i : null;
@@ -469,17 +510,143 @@
   // ---------- tela de abertura ----------
   function showTitle() {
     try { $('popSettings').hidePopover(); } catch (e) { /* já fechado */ }
+    if (online) { window.Net.leave(); exitOnline(); }
     $('titleScreen').hidden = false;
+  }
+
+  // ---------- partida online ----------
+  function rehideLock(on) {
+    const b = $('rehide').parentNode.querySelector('.dd-btn');
+    if (b) { b.disabled = on; b.title = on ? 'Definido por quem criou a sala' : ''; }
+  }
+  function exitOnline() {
+    online = null;
+    busy = false;
+    rehideLock(false);
+    $('end').classList.remove('on');
+    newGame('random');
+  }
+  function fromView(v) {
+    return { board: v.board.map((p) => (p ? Object.assign({}, p) : null)), turn: v.turn, phase: v.phase, winner: v.winner,
+             captured: v.captured, hist: v.hist, last: v.last, nextId: 5000 };
+  }
+  function enterOnline(v) {
+    if (skipDuel) skipDuel();
+    online = { view: null, seq: null };
+    $('titleScreen').hidden = true;
+    $('rehide').value = v.rehide;
+    $('rehide').dispatchEvent(new Event('change'));
+    rehideLock(true);
+    queue = queue.then(() => applyView(v)).catch((e) => console.error(e));
+  }
+  function onView(v) {
+    if (!online) return;
+    queue = queue.then(() => applyView(v)).catch((e) => console.error(e));
+  }
+  function onLost(msg) {
+    if (!online) return;
+    exitOnline();
+    $('titleScreen').hidden = false;
+    $('titleMsg').textContent = msg;
+  }
+
+  async function applyView(v) {
+    if (!online) return;
+    const prev = online.view;
+    if (prev && v.version <= prev.version) return;
+    online.view = v;
+    const newMatch = v.phase === 'setup' && (!prev || prev.phase !== 'setup');
+
+    if (v.phase === 'setup') {
+      if (newMatch) {
+        if (skipDuel) skipDuel();
+        S = E.newGame();
+        if (!v.me.ready) E.randomSetup(S, 0, true);
+        sel = null; targets = []; pick = null; busy = false; logLines = [];
+        $('log').innerHTML = '';
+        $('end').classList.remove('on');
+        log('Sala ' + v.room + ': você contra ' + foeName() + '.');
+      }
+      for (let i = 0; i < N * N; i++) {
+        const row = (i / N) | 0;
+        if (row < 4) S.board[i] = v.board[i];
+        else if (v.me.ready) S.board[i] = v.board[i];
+      }
+      refresh();
+      checkFoeLeft(prev, v);
+      return;
+    }
+
+    const ev = v.ev;
+    if (ev && ev.seq !== online.seq && prev && prev.phase !== 'setup') {
+      online.seq = ev.seq;
+      if (S.board[ev.from]) await animateMove(ev.from, ev.to);
+      if (!online) return;
+      S = fromView(v);
+      thud(!!ev.defender);
+      await showEvent(ev);
+      if (!online) return;
+    } else {
+      if (ev) online.seq = ev.seq;
+      const started = prev && prev.phase === 'setup' && v.phase === 'play';
+      S = fromView(v);
+      if (started) {
+        log('A batalha começou! ' + (v.first === 0 ? 'Você começa.' : foeName() + ' começa.'));
+        sfx.win();
+      }
+      if (v.phase === 'over' && !$('end').classList.contains('on') && !(v.foe && v.foe.left)) endGame(ev);
+    }
+    busy = false;
+    sel = null; targets = [];
+    refresh();
+    if (v.phase === 'over') updateRematch(v);
+    checkFoeLeft(prev, v);
+  }
+
+  function updateRematch(v) {
+    if (!v.foe || v.foe.left) return;
+    const base = $('endText').textContent.split(' · ')[0];
+    if (v.me.rematch) {
+      $('endText').textContent = base + ' · Aguardando ' + v.foe.name + ' aceitar a revanche...';
+      $('btnAgain').disabled = true;
+    } else if (v.foe.rematch) {
+      $('endText').textContent = base + ' · ' + v.foe.name + ' quer revanche!';
+    }
+  }
+
+  function checkFoeLeft(prev, v) {
+    const left = v.foe && v.foe.left;
+    const was = prev && prev.foe && prev.foe.left;
+    if (!left || was) return;
+    log(foeName() + ' saiu da sala.');
+    $('endTitle').textContent = 'O RIVAL SAIU';
+    $('endTitle').style.color = 'var(--text)';
+    $('endText').textContent = v.foe.name + ' deixou a partida. Volte ao menu para jogar de novo.';
+    $('btnAgain').hidden = true;
+    const crest = $('endCrest');
+    crest.width = CELL; crest.height = CELL;
+    drawToken(crest.getContext('2d'), 0, 0, 0, 1, true, false);
+    $('end').classList.add('on');
   }
   function startFromTitle(m) {
     $('titleScreen').hidden = true;
+    $('titleMsg').textContent = '';
     newGame(m);
   }
 
   cv.addEventListener('click', onClick);
   $('duel').addEventListener('click', () => { if (skipDuel) skipDuel(); });
-  $('btnStart').addEventListener('click', () => {
+  $('btnStart').addEventListener('click', async () => {
     if (missing() > 0) return;
+    if (online) {
+      sel = null; pick = null;
+      const layout = [];
+      for (let i = 0; i < N * N; i++) if (S.board[i] && S.board[i].o === 0) layout.push([i, S.board[i].t]);
+      $('btnStart').disabled = true;
+      try { await window.Net.ready(layout); sfx.win(); }
+      catch (e) { setStatus('<b>Não deu para enviar.</b>' + esc(e.message), 'setup'); $('btnStart').disabled = false; }
+      return;
+    }
     sel = null; pick = null;
     E.startBattle(S);
     log('A batalha começou.');
@@ -487,22 +654,29 @@
     refresh();
   });
   $('btnShuffle').addEventListener('click', () => {
+    if (locked()) return;
     sel = null; pick = null;
     const miss = missing();
     if (miss > 0 && miss < 40) fillRest(); else E.randomSetup(S, 0, true);
     sfx.move(); thud(false); updateSetup();
   });
   $('btnClear').addEventListener('click', () => {
+    if (locked()) return;
     sel = null; pick = null;
     for (let i = 0; i < N * N; i++) if (S.board[i] && S.board[i].o === 0) S.board[i] = null;
     sfx.pick(); updateSetup();
   });
-  $('btnNew').addEventListener('click', () => newGame());
-  $('btnAgain').addEventListener('click', () => newGame());
+  $('btnNew').addEventListener('click', () => (online ? showTitle() : newGame()));
+  $('btnAgain').addEventListener('click', async () => {
+    if (!online) { newGame(); return; }
+    $('btnAgain').disabled = true;
+    try { await window.Net.rematch(); } catch (e) { $('endText').textContent = e.message; $('btnAgain').disabled = false; }
+  });
   $('btnEndMenu').addEventListener('click', showTitle);
   $('btnMenu').addEventListener('click', showTitle);
-  $('btnHome').addEventListener('click', showTitle);
+  $('btnHome').addEventListener('click', () => { if (!online) showTitle(); });
   $('btnQuick').addEventListener('click', () => startFromTitle('random'));
+  window.Game = { enterOnline, onView, onLost };
   $('btnBuild').addEventListener('click', () => startFromTitle('manual'));
   $('btnSound').addEventListener('click', () => {
     soundOn = !soundOn;

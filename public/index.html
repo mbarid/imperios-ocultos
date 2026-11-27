@@ -18,6 +18,7 @@
     --topbar: 50px;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html { background-color: var(--bg); background-size: 64px 64px; image-rendering: pixelated; }
   html, body { margin: 0; height: 100%; overflow: hidden; color: var(--text); }
   body { font-family: 'Press Start 2P', ui-monospace, Menlo, monospace; font-size: 9px; line-height: 1.6; height: 100vh; height: 100dvh; }
@@ -201,6 +202,35 @@
   .menu button.primary .sub { color: #cdeccf; }
   .title .themes { display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .blink { animation: pulse 1s steps(2) infinite; font-size: 7px; color: var(--muted); }
+  .menu { width: min(90vw, 460px); gap: 10px; }
+  .menu .group { font-size: 8px; color: var(--gold); text-shadow: 2px 2px 0 var(--gold-lo); text-align: left; margin-top: 6px; display: flex; align-items: center; gap: 10px; }
+  .menu .group::after { content: ''; flex: 1; height: 3px; background: var(--gold-lo); opacity: .6; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pair button { padding: 12px 8px; }
+
+  /* sala de espera */
+  .lobby { width: min(90vw, 420px); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; text-align: center;
+           background: var(--panel); border: 4px solid var(--line);
+           box-shadow: inset 0 3px 0 var(--panel2), 0 0 0 3px var(--wood), 0 0 0 6px var(--line), 8px 10px 0 rgba(0,0,0,.45); }
+  .lobby[hidden], .lobby [hidden] { display: none; }
+  .lobby h2 { margin: 0 0 4px; font-size: 11px; color: var(--gold); text-shadow: 2px 2px 0 var(--gold-lo); }
+  #lobbyForm, #lobbyWait { display: flex; flex-direction: column; gap: 12px; }
+  .inp { display: flex; flex-direction: column; gap: 6px; text-align: left; font-size: 8px; color: var(--muted); }
+  .inp input { font: inherit; font-size: 11px; color: var(--text); background: var(--panel3); border: 3px solid var(--line);
+               box-shadow: inset 3px 3px 0 rgba(0,0,0,.35); padding: 10px; outline: none; cursor: var(--cur), text; }
+  .inp input:focus { border-color: var(--gold); }
+  .inp input::placeholder { color: var(--muted); opacity: .45; }
+  #inCode { letter-spacing: 8px; text-transform: uppercase; font-size: 16px; text-align: center; }
+  .err { min-height: 1.6em; color: #ff8a7a; font-size: 8px; }
+  .lobby .code { font-size: clamp(30px, 8vw, 46px); color: var(--gold); letter-spacing: 10px; padding: 12px 0 8px 10px;
+                 text-shadow: 4px 4px 0 var(--gold-lo); background: var(--panel3); border: 3px solid var(--line); }
+  .players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+  .players li { display: flex; align-items: center; gap: 10px; padding: 9px 10px; background: var(--panel3); border: 3px solid var(--line); font-size: 9px; }
+  .players i { width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--line); flex: none; }
+  .players i.s0 { background: var(--blue-main); } .players i.s1 { background: var(--red-main); }
+  .players li.waiting span { color: var(--muted); animation: pulse 1s steps(2) infinite; }
+  .lobby p.lbl { margin: 0; line-height: 1.8; }
+  #titleMsg { margin: 0; min-height: 0; }
 
   /* ---------- telas em pé (celular) ---------- */
   @media (orientation: portrait) {
@@ -225,6 +255,13 @@
     .title { gap: 10px; }
     .menu button { padding: 9px; }
     .menu .sub { display: none; }
+    .title .ribbon { display: none; }
+    .title h1 { font-size: 20px; }
+    .title .crests canvas { width: 36px; height: 36px; }
+    #titleMsg:empty { display: none; }
+    .menu .group { margin-top: 0; }
+    .lobby { gap: 8px; padding: 12px; }
+    .lobby .code { font-size: 26px; padding: 6px 0 4px 10px; }
   }
 </style>
 </head>
@@ -315,10 +352,44 @@
     <canvas data-crest="1" aria-hidden="true"></canvas>
   </div>
   <div class="ribbon">Estratégia de peças secretas</div>
-  <div class="menu">
-    <button class="primary" id="btnQuick">Batalha rápida<span class="sub">exército montado ao acaso</span></button>
-    <button id="btnBuild">Montar exército<span class="sub">arraste cada peça para o campo</span></button>
+  <p class="err" id="titleMsg" role="status"></p>
+  <div class="menu" id="mainMenu">
+    <div class="group">Contra o bot</div>
+    <div class="pair">
+      <button class="primary" id="btnQuick">Batalha rápida<span class="sub">exército ao acaso</span></button>
+      <button id="btnBuild">Montar exército<span class="sub">arraste cada peça</span></button>
+    </div>
+    <div class="group">2 jogadores online</div>
+    <div class="pair">
+      <button class="primary" id="btnCreate">Criar sala<span class="sub">receba um código</span></button>
+      <button id="btnJoinOpen">Entrar com código<span class="sub">de um amigo</span></button>
+    </div>
     <button popovertarget="popHelp">Como jogar</button>
+  </div>
+
+  <div class="lobby" id="lobby" hidden>
+    <h2 id="lobbyTitle">Criar sala</h2>
+    <div id="lobbyForm">
+      <label class="inp">Seu nome<input id="inName" maxlength="16" autocomplete="nickname" placeholder="Jogador"></label>
+      <label class="inp" id="codeField">Código da sala<input id="inCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
+      <div class="err" id="lobbyErr" role="alert"></div>
+      <div class="pair">
+        <button class="primary" id="lobbyGo">Criar sala</button>
+        <button id="lobbyBack">Voltar</button>
+      </div>
+    </div>
+    <div id="lobbyWait" hidden>
+      <span class="lbl">Código da sala</span>
+      <div class="code" id="roomCode">----</div>
+      <button id="btnCopy">Copiar link do convite</button>
+      <ul class="players">
+        <li><i class="s0"></i><span id="pMe"></span></li>
+        <li id="pFoeRow" class="waiting"><i class="s1"></i><span id="pFoe">Aguardando adversário...</span></li>
+      </ul>
+      <p class="lbl" id="lobbyHint"></p>
+      <p class="lbl">Peças reveladas: <span id="roomRehide"></span></p>
+      <button id="lobbyCancel">Cancelar</button>
+    </div>
   </div>
   <div class="themes">
     <span class="lbl">Tema</span>
@@ -370,5 +441,6 @@
 <script src="duel-anim.js"></script>
 <script src="decor.js"></script>
 <script src="ui.js"></script>
+<script src="online.js"></script>
 </body>
 </html>
