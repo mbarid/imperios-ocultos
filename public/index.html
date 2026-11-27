@@ -190,6 +190,11 @@
   #endText, .ovtext { font-size: 8px; color: var(--muted); margin-bottom: 14px; line-height: 1.8; }
   .ovtitle { font-size: clamp(12px, 2.6vmin, 18px); margin-bottom: 8px; color: var(--gold); text-shadow: 3px 3px 0 rgba(0,0,0,.5); }
   #gone { z-index: 3; }
+  #ask { z-index: 4; }
+  /* botão de sair/novo jogo discreto, para não ser clicado sem querer */
+  .actions button.quiet { flex: none; margin-left: auto; background: transparent; box-shadow: none; border-color: transparent;
+                          color: var(--muted); font-size: 7px; padding: 6px 4px; text-decoration: underline; text-underline-offset: 3px; }
+  .actions button.quiet:hover { color: var(--text); filter: none; }
 
   /* relógio da jogada */
   .clock { position: relative; margin-top: 8px; height: 16px; background: var(--panel3); border: 3px solid var(--line); overflow: hidden; }
@@ -267,6 +272,7 @@
     #status b { font-size: 12px; }
     .actions { gap: 8px; }
     .actions button { font-size: 10px; padding-top: 12px; padding-bottom: 12px; }
+    .actions button.quiet { font-size: 8px; padding: 6px 4px; }
     .clock { height: 20px; } .clock span { font-size: 9px; line-height: 14px; }
     .army { gap: 6px 3px; }
     .army .rk { height: 30px; font-size: 11px; }
@@ -286,6 +292,7 @@
     #status b { font-size: 11px; margin-bottom: 1px; }
     .actions { margin-top: 6px; }
     .actions button { padding-top: 9px; padding-bottom: 9px; }
+    .actions button.quiet { padding: 4px; }
     .army { gap: 3px 2px; }
     .army .rk { height: 24px; font-size: 10px; }
     .army .rk canvas { width: 16px; height: 19px; }
@@ -371,6 +378,16 @@
           </div>
         </div>
       </div>
+      <div class="overlay" id="ask">
+        <div class="card endcard" role="alertdialog" aria-labelledby="askTitle" aria-describedby="askText">
+          <div id="askTitle" class="ovtitle"></div>
+          <div id="askText" class="ovtext"></div>
+          <div class="row">
+            <button class="primary" id="askNo">Continuar jogando</button>
+            <button id="askYes"></button>
+          </div>
+        </div>
+      </div>
       <div class="overlay" id="end">
         <div class="card endcard">
           <canvas id="endCrest" aria-hidden="true"></canvas>
@@ -393,7 +410,7 @@
         <button class="primary" id="btnStart">Começar</button>
         <button id="btnShuffle">Aleatório</button>
         <button id="btnClear">Limpar</button>
-        <button id="btnNew" hidden>Novo jogo</button>
+        <button id="btnNew" class="quiet" hidden>Novo jogo</button>
       </div>
     </div>
     <div class="box" id="trayBox" hidden>
@@ -510,6 +527,7 @@
       <li>No celular em pé, o tabuleiro estica na vertical para ocupar a tela: casas maiores, mais fáceis de tocar.</li>
       <li>Números das peças bem maiores no celular.</li>
       <li>Textos, botões e placar maiores na tela do celular.</li>
+      <li>O botão de nova partida ficou discreto e agora pede confirmação antes de encerrar a partida em andamento.</li>
     </ul>
     <h3>Versão 1.2 <span>27/11/2026</span></h3>
     <ul>

@@ -445,6 +445,7 @@
   }
 
   function endGame(ev) {
+    closeAsk();
     draw();
     const won = S.winner === 0;
     $('endTitle').textContent = S.winner === null ? 'EMPATE' : won ? 'VITÓRIA!' : 'DERROTA';
@@ -533,6 +534,7 @@
     $('log').innerHTML = '';
     $('end').classList.remove('on');
     $('duel').classList.remove('on');
+    closeAsk();
     refresh();
   }
 
@@ -812,7 +814,33 @@
     for (let i = 0; i < N * N; i++) if (S.board[i] && S.board[i].o === 0) S.board[i] = null;
     sfx.pick(); updateSetup();
   });
-  $('btnNew').addEventListener('click', () => (online ? showTitle() : newGame()));
+  // Confirmação antes de abandonar uma partida em andamento.
+  let askYes = null;
+  function inMatch() {
+    if (!S) return false;
+    if (online) return S.phase !== 'over' && !(online.view && online.view.foe && online.view.foe.left);
+    return S.phase === 'play';
+  }
+  function confirmLeave(action, yes) {
+    if (!inMatch()) { yes(); return; }
+    try { $('popSettings').hidePopover(); } catch (e) { /* já fechado */ }
+    const leaving = online || action === 'menu';
+    $('askTitle').textContent = online ? 'SAIR DA SALA?' : leaving ? 'VOLTAR AO MENU?' : 'NOVA PARTIDA?';
+    $('askText').innerHTML = online
+      ? 'A partida contra ' + foeName() + ' será encerrada.'
+      : 'A partida atual será perdida.';
+    $('askYes').textContent = online ? 'Sim, sair' : leaving ? 'Sim, voltar' : 'Sim, recomeçar';
+    askYes = yes;
+    $('ask').classList.add('on');
+    $('askNo').focus();
+  }
+  function closeAsk() { askYes = null; $('ask').classList.remove('on'); }
+  $('askNo').addEventListener('click', closeAsk);
+  $('askYes').addEventListener('click', () => { const f = askYes; closeAsk(); if (f) f(); });
+  $('ask').addEventListener('click', (e) => { if (e.target === $('ask')) closeAsk(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('ask').classList.contains('on')) closeAsk(); });
+
+  $('btnNew').addEventListener('click', () => confirmLeave('new', () => (online ? showTitle() : newGame())));
   $('btnAgain').addEventListener('click', async () => {
     if (!online) { newGame(); return; }
     $('btnAgain').disabled = true;
@@ -826,8 +854,8 @@
     buildLegend(); buildTray(); updateLegend();
     if (S.phase === 'setup') updateSetup(); else draw();
   });
-  $('btnMenu').addEventListener('click', showTitle);
-  $('btnHome').addEventListener('click', () => { if (!online) showTitle(); });
+  $('btnMenu').addEventListener('click', () => confirmLeave('menu', showTitle));
+  $('btnHome').addEventListener('click', () => { if (!online) confirmLeave('menu', showTitle); });
   $('btnQuick').addEventListener('click', () => startFromTitle('random'));
   window.Game = { enterOnline, onView, onLost };
   $('btnBuild').addEventListener('click', () => startFromTitle('manual'));
